@@ -383,7 +383,8 @@ function openWin(id,src){
   el.style.zIndex=++Z;
   if(w.onopen)w.onopen(el);
   const r=src&&src.getBoundingClientRect?src.getBoundingClientRect():src;
-  const shown=()=>{if(!w.open)return;focusWin(id,{bump:true});mascotWelcome(id)};
+  /* a window still zooming when a later one has opened (Read Me on a deep link) stays behind it */
+  const shown=()=>{if(!w.open||(topId&&topId!==id&&WIN[topId]&&+WIN[topId].el.style.zIndex>+el.style.zIndex))return;focusWin(id,{bump:true});mascotWelcome(id)};
   if(r&&!reduce&&!isMobile()){el.style.visibility='hidden';topId=id;renderStrip();
     zoomRects(r,el.getBoundingClientRect(),()=>{if(w.open&&w.onshown)w.onshown(el);el.style.visibility='';shown()})}
   else{if(w.onshown)w.onshown(el);shown()}
@@ -464,7 +465,7 @@ function wire(w){
 
 /* ================= control strip + indicators ================= */
 function renderStrip(){
-  syncWakeMenu();
+  syncWakeMenu();vidAll();
   $('#stabs').innerHTML=order.map(id=>{const w=WIN[id];return `<button class="stab bev${id===topId?' on':''}${w.el.classList.contains('shaded')?' shaded':''}${w.min?' min':''}" data-id="${id}" style="--a:${w.acc};--ai:${w.ink}" aria-pressed="${id===topId}"><i class="sw"></i><span class="stt">${esc(w.title)}</span></button>`}).join('');
 }
 $('#stabs').addEventListener('click',e=>{const b=e.target.closest('.stab');if(!b)return;const id=b.dataset.id;if(WIN[id].min){restoreWin(id,b);return}if(WIN[id].el.classList.contains('shaded'))shade(id,false);focusWin(id,{bump:true});WIN[id].el.focus({preventScroll:true})});
@@ -710,11 +711,12 @@ function adaptMain(html,slug){
   return main;
 }
 function wireRw(el){
-  if(el._w)return;el._w=1;
+  if(el._wired)return;el._wired=1;
   const body=$('.wbody',el);
   const toId=h=>{const m=(h||'').match(/(?:^|\/)([\w-]+)\.html(?:#.*)?$/);return m&&SLUGID[m[1]]};
   el.addEventListener('click',e=>{const a=e.target.closest('a');if(!a||!el.contains(a)||!$('.rw',el).contains(a))return;const h=a.getAttribute('href')||'';
     if(h.startsWith('#')){e.preventDefault();const t=$('[id="'+h.slice(1)+'"]',el);if(t)body.scrollTop=t.getBoundingClientRect().top-body.getBoundingClientRect().top+body.scrollTop-12;return}
+    if(e.metaKey||e.ctrlKey||e.shiftKey)return;
     const hm=h.match(/index\.html#([\w-]+)$/);if(hm){e.preventDefault();openHash(hm[1]);return}
     const id=toId(h);if(id){e.preventDefault();openWin(id,a);return}
     if(/^https?:/.test(h)){a.target='_blank';a.rel='noopener'}});
@@ -723,15 +725,20 @@ function wireRw(el){
     const upd=()=>{tk=0;const line=body.getBoundingClientRect().top+body.clientHeight*.35;let cur=null;secs.forEach(s=>{if(s.getBoundingClientRect().top<=line)cur=s});rl.forEach(a=>a.classList.toggle('is-current',!!cur&&a.getAttribute('href')==='#'+cur.id))};
     body.addEventListener('scroll',()=>{if(!tk){tk=1;requestAnimationFrame(upd)}},{passive:true});upd()}
 }
+/* a clip plays only while it is on screen in the front window (renderStrip re-checks whenever the front window changes) */
+function vidPlay(v){const w=v.closest('.win'),go=v._seen&&!v._off&&!!w&&w.id==='w-'+topId;if(go){if(v.paused)v.play().catch(()=>{})}else if(!v.paused)v.pause()}
+function vidAll(){$$('video[data-auto]',desk).forEach(vidPlay)}
 function loadRw(el){
-  if(el._loaded){$$('video[data-auto]',el).forEach(v=>{if(!v._off&&!reduce)v.play().catch(()=>{})});return}
+  if(el._loaded)return;
   el._loaded=1;
+  const io=new IntersectionObserver(es=>es.forEach(e=>{e.target._seen=e.isIntersecting&&e.intersectionRatio>=.2;vidPlay(e.target)}),{root:$('.wbody',el),threshold:[0,.2]});
   $$('video[data-auto]',el).forEach(v=>{
     const fig=v.closest('figure');
     if(fig){fig.classList.add('has-video-toggle');const b=document.createElement('button');b.type='button';b.className='video-toggle';
       const sync=()=>{const pl=!v.paused;b.setAttribute('aria-label',pl?'Pause clip':'Play clip');b.setAttribute('aria-pressed',String(!pl))};
       b.addEventListener('click',()=>{if(v.paused){v._off=0;v.play().catch(()=>{});if(el._rd)el._rd.video()}else{v._off=1;v.pause()}});v.addEventListener('play',sync);v.addEventListener('pause',sync);sync();fig.appendChild(b)}
-    if(!reduce)v.play().catch(()=>{});else v._off=1;
+    if(reduce)v._off=1;
+    io.observe(v);
   });
 }
 function ensureProject(el,p){
@@ -1651,7 +1658,7 @@ async function hopOnto(id){
   const POSES=[{lv:'T2',ft:'together',dir:[0,-1],arms:[150,30]},{lv:'T3',ft:'tuck',dir:[0,-1],arms:[150,30]},{lv:'rest',ft:'loose',dir:[0,0],arms:[170,10]},{lv:'T1',ft:'spread',dir:[0,1],arms:[150,30]},{lv:'T2',ft:'spread',dir:[0,1],arms:[150,30]}];
   const phase=k=>{if(k<kp){const u=k/kp;return u<.12?0:u<.80?1:2}const q=(k-kp)/(1-kp);return q<.18?2:q<.72?3:4};
   let pi=-1;
-  buddy.classList.add('falling');play([[{lv:'S2',ft:'together',bv:0,dir:[0,-1],happy:1,air:0,arms:[240,300]},90]]);
+  buddy.classList.add('falling');fallStart=performance.now();play([[{lv:'S2',ft:'together',bv:0,dir:[0,-1],happy:1,air:0,arms:[240,300]},90]]);
   await wait(90);
   await anim(dur,k=>{if(carry||bdrag)return;
     const i=phase(k);if(i!==pi){pi=i;Object.assign(BS,POSES[i],{bv:0,air:1,happy:1});bRender()}
@@ -2263,7 +2270,7 @@ function gameFit(el){
 function gameMount(el){
   if(game||gload)return;
   gload=gameSrc().then(m=>{gload=null;
-    game=m.mount($('#gm',el),{dev:QA,keyTarget:window,isActive:gameKeys,onTorch:gameTorch,onEvent:gameEvent,onFx:(n,v)=>osFx.set(n,v),look:gameLook()});
+    game=m.mount($('#gm',el),{dev:QA,keyTarget:window,isActive:gameKeys,onTorch:gameTorch,onEvent:gameEvent,onFx:(n,v)=>osFx.set(n,v),look:gameLook(),onDone:()=>setTimeout(finishGame,reduce?0:900)});
     if(!WIN.game.open||WIN.game.min)game.pause();else if(PREF(BEG_KEY,'')==='1')begSoon()}).catch(err=>{gload=null;console.error(err)});
 }
 function gameWin(parked){
@@ -2922,7 +2929,7 @@ function homeLand(){
   const land=()=>{buddy.style.top=y1+'px';buddy.classList.remove('falling');BS.air=0;bRender();saveBuddy();
     play([[{f:'squash',happy:1},140],[{f:'stretch',hop:2,happy:1},160],[{f:'idle',hop:0,happy:1},900],[RESET,0]]);setTimeout(()=>speak('Home.',2600,true),reduce?0:450)};
   if(reduce){land();return}
-  buddy.style.top=y0+'px';buddy.classList.add('falling');BS.air=1;bRender();
+  buddy.style.top=y0+'px';buddy.classList.add('falling');fallStart=performance.now();BS.air=1;bRender();
   anim(1500,k=>{buddy.style.top=Math.round(y0+(y1-y0)*(1-Math.pow(1-k,3)))+'px'}).then(land);
 }
 function syncWallCP(){const el=WIN.cpanel.el,md=$('[data-g="wall"][data-v="medallion"]',el);if(md)md.hidden=gameState()!=='done';$$('[data-g="wall"]',el).forEach(b=>b.setAttribute('aria-checked',String(b.dataset.v===WALLK)))}
@@ -3072,6 +3079,12 @@ if(!canHover&&'IntersectionObserver' in window){
   $$('.card,.big .item').forEach(c=>io.observe(c));
 }
 
+/* the site's old anchors still work: index.html#work, #about, #experience, #contact, and #<project-slug> open the matching window */
+const HASHWIN={work:'work',about:'about',experience:'career',career:'career',contact:'contacts',contacts:'contacts',approach:'how',skills:'how',how:'how',companies:'worked',unreleased:'trash',press:'view',view:'view'};
+function openHash(h){const id=HASHWIN[h]||SLUGID[h];if(id&&(WIN[id]||PB[id]))openWin(id)}
+function routeHash(){let h;try{h=decodeURIComponent(location.hash.slice(1))}catch{return}if(h){viaNext='hash';try{openHash(h)}finally{viaNext=null}}}
+addEventListener('hashchange',routeHash);
+
 /* ================= boot ================= */
 const boot=$('#boot');let bootOn=false,bootTimers=[];
 function startDesktop(fromBoot){
@@ -3092,10 +3105,10 @@ function startDesktop(fromBoot){
 }
 function finishBoot(){
   if(!bootOn)return;bootOn=false;bootTimers.forEach(clearTimeout);bootTimers=[];
-  startDesktop(true);routeHash();boot.classList.add('done');setTimeout(()=>{boot.hidden=true;boot.classList.remove('done','go')},60);
+  const home=homeNew;startDesktop(true);if(!home)routeHash();boot.classList.add('done');setTimeout(()=>{boot.hidden=true;boot.classList.remove('done','go')},60);
 }
 function runBoot(){
-  if(reduce){boot.hidden=true;startDesktop(false);routeHash();return}
+  if(reduce){boot.hidden=true;const home=homeNew;startDesktop(false);if(!home)routeHash();return}
   boot.hidden=false;boot.classList.remove('done','go');void boot.offsetWidth;boot.classList.add('go');bootOn=true;
   let k=logoIdx;paintMark(bootC,k,'#FFF3E6');
   const cyc=()=>{if(!bootOn)return;k=(k+1)%12;paintMark(bootC,k,'#FFF3E6');bootTimers.push(setTimeout(cyc,110))};bootTimers.push(setTimeout(cyc,110));
@@ -3115,12 +3128,6 @@ if(/[?&]qa\b/.test(location.search))window.__b={setHat,setWall,ssStart,ssStop,ma
   releaseGame:()=>releaseWin('game'),unwake:()=>{PSET(GAME_KEY,'');PSET(SEED_KEY,'');PSET(SCORCH_KEY,'');scorchApply(0);delete fxLv.scorch;PSET(TRAP_KEY,'');PSET(MIN_KEY,'');PSET(BEG_KEY,'')},openGame,
   untrap(){untrap();syncMascotCP();if(!buddy.hidden){clampBuddy();dropBuddy()}},get trapped(){return trapped},set suckMs(v){suckMs=v},heyBub,
   begNow(){PSET(BEG_KEY,'1');begSoon()},finishGame,osFx,gameReveal,get gdk(){return gdk},minimizeWin,restoreWin,releaseWin,restart,get WIN(){return WIN},get game(){return game}};
-/* the site's old anchors still work: index.html#work, #about, #experience, #contact, and #<project-slug> open the matching window */
-const HASHWIN={work:'work',about:'about',experience:'career',career:'career',contact:'contacts',contacts:'contacts',approach:'how',skills:'how',how:'how',companies:'worked',unreleased:'trash',press:'view',view:'view'};
-function openHash(h){const id=HASHWIN[h]||SLUGID[h];if(id&&(WIN[id]||PB[id]))openWin(id)}
-function routeHash(){const h=decodeURIComponent(location.hash.slice(1));if(h){viaNext='hash';try{openHash(h)}finally{viaNext=null}}}
-addEventListener('hashchange',routeHash);
-
 /* the desktop is up: this is what the 4 s guard in index.html waits for (it also brings the desktop back if the load was only slow) */
 window.__osBoot=1;document.documentElement.classList.add('os');
 })();

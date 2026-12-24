@@ -34,7 +34,10 @@ python3 tools/build_os.py      # os-data.js, simple.html, rw.css (reads #plain, 
 python3 tools/build_shell.py   # menu bar and window frame on the static pages (between os: markers)
 python3 tools/bump_assets.py   # cache-busting ?v= hashes
 python3 tools/check_pages.py   # case-study structure checks
+node tools/smoke.mjs           # boots the site in Chromium and Firefox: links, windows, clips, the game's ending
 ```
+
+The deploy (`.github/workflows/static.yml`) runs `check_pages.py` and `smoke.mjs` first and does not publish if either fails. `smoke.mjs` needs Playwright: `npm install --no-save playwright && npx playwright install chromium firefox`.
 
 To add a project: write `projects/<slug>.html`, add an `<li data-slug="<slug>">` to the work list in `#plain`, add its entry to `tools/os_meta.json`, and add a first-open line for its id to the `WELCOME` map in `os.js`, and update the hard-coded Work line there ("Seventeen projects. Take your pick."). Then run the workflow.
 

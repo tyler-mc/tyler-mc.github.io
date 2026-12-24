@@ -72,7 +72,7 @@ projects = []
 for li in re.findall(r'<li data-slug="([\w-]+)">(.*?)</li>', section('work'), re.S):
     slug, body = li
     page = read(f'projects/{slug}.html')
-    items = {clean(a): clean(b).replace(clean(a), '', 1).strip()
+    items = {clean(a): clean(b).strip()
              for a, b in re.findall(r'<span class="case-study__meta-label">(.*?)</span>(.*?)</div>', page, re.S)}
     banner = re.search(r'<img\s+src="([^"]+)"[^>]*class="case-study__image"', page) or re.search(r'class="case-study__image"[^>]*src="([^"]+)"', page)
     thumb = re.search(r'<img src="([^"]+)"', body).group(1)

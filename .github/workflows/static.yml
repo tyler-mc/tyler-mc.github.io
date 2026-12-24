@@ -22,8 +22,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
+  # Open the site in real browsers first: nothing deploys if it is broken (tools/smoke.mjs)
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the case-study pages
+        run: python3 tools/check_pages.py
+      - name: Install the browsers
+        run: npm install --no-save playwright@1.66.1 && npx playwright install --with-deps chromium firefox
+      - name: Browser smoke test
+        run: node tools/smoke.mjs
+
   deploy:
+    needs: test
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

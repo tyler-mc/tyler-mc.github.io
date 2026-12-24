@@ -192,6 +192,38 @@ export function drawHudPieces(ctx,pieces,x0,y0,mk){
   pieces.forEach((v,i)=>ctx.drawImage(HI[i][v?1:0],at[i][0],at[i][1]));
 }
 
+/* THE OPENING (S.doorT, 0..DOOR.open): a seam of light climbs the door, then the two stone leaves slide into the jambs,
+   each with its half of the disc. u: 0 shut, 1 open. still (reduced motion): the open door, nothing moving. */
+const LY=AY-RI+3,LH=FL-11-LY,LX=[101,144],LW=[43,44],SLIDE=36,LIGHT=['#fff8ec','#ffe6b4','#f4bd6e','#c07c3c'];
+let OP=null;
+function buildOpening(mk){
+  const leaves=LX.map((x0,l)=>mk(LW[l],LH)),g=leaves.map(c=>c.getContext('2d'));
+  paintDoor((px,y,c)=>{const x=px-DX;if(!inLeaf(x,y)&&Math.hypot(x+.5-DISC.x,y+.5-DISC.y)>=5.2)return;
+    const l=x<LX[1]?0:1;g[l].fillStyle=`rgb(${c[0]},${c[1]},${c[2]})`;g[l].fillRect(x-LX[l],y-LY,1,1)});
+  for(let l=0;l<2;l++)for(let i=0;i<4;i++)g[l].drawImage(FR[i][1],DISC.x-DISC.r-1-LX[l],DISC.y-DISC.r-1-LY);
+  /* the light behind: brightest low in the middle, dithered out toward the frame */
+  const W=LW[0]+LW[1],glow=mk(W,LH),x=glow.getContext('2d');
+  for(let j=0;j<LH;j++)for(let i=0;i<W;i++){const gx=LX[0]+i,gy=LY+j;if(!inLeaf(gx,gy)&&gx!==SEAM&&gx!==SEAM+1)continue;
+    const d=Math.hypot((gx-CX)/44,(gy-150)/88)*3.2+bay(gx,gy)-.5;
+    x.fillStyle=LIGHT[Math.max(0,Math.min(3,Math.floor(d)))];x.fillRect(i,j,1,1)}
+  OP={leaves,glow};
+}
+export function drawOpening(ctx,S,ox,oy,mk,u,still){
+  if(!FR)buildFrags(mk);
+  if(!OP)buildOpening(mk);
+  if(still)u=1;
+  const X=DX-ox,Y=LY-oy,seam=Math.min(1,u/.2),m=Math.max(0,Math.min(1,(u-.2)/.65)),d=Math.round(m*m*(3-2*m)*SLIDE);
+  if(u<=0)return;
+  if(!d){const h=Math.round(seam*LH);ctx.drawImage(OP.glow,SEAM-LX[0],LH-h,2,h,SEAM+X,Y+LH-h,2,h);return}
+  ctx.drawImage(OP.glow,LX[0]+X,Y);
+  const j=!still&&m<1?(S.t>>1)&1:0;   /* stone grinding: the leaves shudder a pixel while they move */
+  ctx.drawImage(OP.leaves[0],d,0,LW[0]-d,LH,LX[0]+X,Y+j,LW[0]-d,LH-j);
+  ctx.drawImage(OP.leaves[1],0,0,LW[1]-d,LH,LX[1]+d+X,Y+j,LW[1]-d,LH-j);
+  /* the light spills onto the threshold, wider as the door opens */
+  ctx.fillStyle=LIGHT[2];
+  for(let row=0;row<5;row++)for(let i=-d-row*3;i<d+row*3;i++){const x=CX+i,y=FL-11+row;if(bay(x,y)<m*(.6-row*.11))ctx.fillRect(x+X,y-oy,1,1)}
+}
+
 /* ONE fragment on its own, the placed carved stone (with its inlay line), centred on screen px (x,y): the shrine's
    pedestal and the fly-in to the door (render.js). opts: {mk (canvas factory, required the first time), alpha}.
    TODO(door art owner): placeholder added by the M1b chase/door slice; it only reuses the slot canvases above (FR,

@@ -4,7 +4,7 @@ import {T,VW,VH} from './state.js';
 import {AMB,ROOMS,perchOf} from './rooms/index.js';
 import {sprite,glitch,B4,levelOf,shoeX,WALK_LOOKS,IDLE_TURN,IDLE_LEAN,ANIM_ROOT,CX,SOLE} from './mascot.js';
 import {SLACK,GRACE} from './enemies.js';
-import {paintDoor,drawFragments,drawHudPieces} from './door.js';
+import {paintDoor,drawFragments,drawHudPieces,drawOpening} from './door.js';
 import {drawFragment,fragCentre,ACCENT} from './door.js';   /* M1b: pedestal, fly-in, slot pulse */
 import {DOOR as RITE,BOB,PIECES} from './state.js';
 import {WITHER} from './chases.js';
@@ -396,7 +396,8 @@ export function createRenderer(cv,{reduce=false}={}){
     if(S.chase&&S.chase.id==='crystals'){}   /* the sweep's void is drawn over him, below */
     else if(S.chase&&!(CHASES[S.chase.id]&&(CHASES[S.chase.id].tide||CHASES[S.chase.id].kind)))thornWall(ctx,S,R,ox,oy,t,reduce,p.dead&&S.flash==='chase'&&blinkOn);
     else drawEel(ctx,S,R,ox,oy,t,reduce,p.dead&&S.flash==='chase'&&blinkOn);   /* Flood: the eel (asleep in its lair before the chase) */
-    if(R.id==='hub')slotFx(ctx,S,ox,oy,t,reduce);
+    if(R.id==='hub'&&S.door)drawOpening(ctx,S,ox,oy,mk,Math.min(1,S.doorT/RITE.open),reduce);   /* all four are in: the door opens (game/door.js) */
+    if(R.id==='hub'&&!(reduce&&S.door))slotFx(ctx,S,ox,oy,t,reduce);
     drawFeed(ctx,S,ox,oy,t,reduce);   /* plants dropped in from the desktop, a let-go leaf or flower, a spat-out seed (game/feedart.js) */
     /* root strands run from his shoes to their tips every frame */
     const st0=look(S),sx=Math.round(p.x)+9-CX-ox,sy=Math.round(p.y)+23-SOLE-oy,fy=sy+SOLE+1;   /* the cell's soles (row SOLE) land on the box's last row */

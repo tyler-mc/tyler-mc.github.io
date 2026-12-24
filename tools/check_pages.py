@@ -17,6 +17,15 @@ import urllib.parse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def share_images(html):
+    out = []
+    for u in re.findall(r'(?:og|twitter):image" content="([^"]+)"', html):
+        rel = u.replace('https://jtylermc.ca/', '', 1)
+        if rel == u or not os.path.exists(os.path.join(ROOT, urllib.parse.unquote(rel))):
+            out.append(f'missing share image {u}')
+    return out
+
+
 def check(path):
     problems = []
     with open(path, encoding='utf-8') as f:
@@ -34,6 +43,8 @@ def check(path):
     for m in re.finditer(r'\sposter="([^"]+)"', html):
         if not os.path.exists(os.path.normpath(os.path.join(base, m.group(1)))):
             problems.append(f'missing poster {m.group(1)}')
+
+    problems += share_images(html)
 
     for attr in ('src', 'href'):
         for m in re.finditer(r'\s' + attr + r'="([^"#?][^"]*)"', html):
@@ -93,6 +104,13 @@ def main():
                 print('  -', p)
         else:
             print(name, 'ok')
+    if not sys.argv[1:]:   # the two pages outside projects/ that people share
+        for name in ('index.html', 'press-kit.html'):
+            with open(os.path.join(ROOT, name), encoding='utf-8') as f:
+                probs = share_images(f.read())
+            if probs:
+                bad += 1
+            print(name, probs or 'share image ok')
     sys.exit(1 if bad else 0)
 
 

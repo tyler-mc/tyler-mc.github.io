@@ -16,3 +16,6 @@ images/DesignStyle/
 _drive/
 game/rooms/.bak/
 tools/__pycache__/
+
+# Installed for tools/smoke.mjs
+node_modules/
