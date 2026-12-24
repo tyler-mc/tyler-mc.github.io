@@ -16,6 +16,8 @@ export function createAudio(muteKey){
     env(g,t,.005,vol,dur);s.connect(f).connect(g).connect(sfxBus);s.start(t,Math.random()*1.5);s.stop(t+dur+.05);
   }
   let NB=null;
+  /* a context can be closed while a start or stop is still pending (no sound device): nothing to do about it */
+  const shut=()=>{};
   function unlock(){
     if(!ac){
       const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
@@ -72,7 +74,7 @@ export function createAudio(muteKey){
       /* the delete sweep (Crystals chase): a low rising drone; rumble(v) drives it in the glass rooms in place of the thorns' rustle */
       {sweepO=ac.createOscillator();sweepO.type='triangle';sweepO.frequency.value=48;sweepG=ac.createGain();sweepG.gain.value=0;sweepO.connect(sweepG).connect(master);sweepO.start()}
     }
-    if(ac.state==='suspended')ac.resume();
+    if(ac.state==='suspended')ac.resume().catch(shut);
   }
   /* o: {lv, reduce} from tick(). vary: a random pitch factor within +-a (none under reduced motion, A12) */
   const vary=(o,a)=>o&&o.reduce?1:1+(Math.random()*2-1)*a;
@@ -203,8 +205,8 @@ export function createAudio(muteKey){
       if(name!==cur){for(const k in ambs)ambs[k].gain.setTargetAtTime(k===name?(k==='cave'?.5:.35):0,now(),.6);cur=name}
       if(name==='moss'&&!muted&&ac.state==='running'&&now()>drip){drip=now()+1.5+Math.random()*4;tone('sine',1200+Math.random()*900,400,.12,.05)}
     },
-    suspend(){if(ac&&ac.state==='running')ac.suspend()},
-    resume(){if(ac&&ac.state==='suspended')ac.resume()},
-    destroy(){if(ac)ac.close();ac=null},
+    suspend(){if(ac&&ac.state==='running')ac.suspend().catch(shut)},
+    resume(){if(ac&&ac.state==='suspended')ac.resume().catch(shut)},
+    destroy(){if(ac)ac.close().catch(shut);ac=null},
   };
 }
