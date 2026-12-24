@@ -10,6 +10,7 @@ const P=await import(G+'player.js');
 const L=await import(G+'liquid.js');
 const CH=await import(G+'chases.js');
 const TD=await import(G+'tide.js');
+const RD=await import('./roomdata.mjs'),{floodRoutes}=await import('./flood_routes.mjs');
 const fs=await import('node:fs');
 let fails=0,passes=0;
 const ok=(c,msg)=>{if(c){passes++;console.log('  ok  ',msg)}else{fails++;console.log('  FAIL',msg)}};
@@ -60,8 +61,9 @@ const B=ROOMS.b10,F2=ROOMS.f2,F1=ROOMS.f1,FL=[B,F2,F1];
   ok(B.pedestals.length===1&&B.pedestals[0].piece==='flood'&&B.torches.length>=2,`one pedestal (the Flood fragment) and ${B.torches.length} torches`);
   ok(B.spawns.length===0&&!B.plates.length,'nothing hostile in b10 before the chase (the eel sleeps in its lair)');
   const src=fs.readFileSync(new URL('rooms/index.js',G),'utf8'),blk=/\/\* rooms:begin[^\n]*\*\/\n([\s\S]*?)\/\* rooms:end \*\//.exec(src)[1];
-  ok(/import R_b10 from '\.\/flood_b10\.js';\n/.test(blk)&&/const LIST=\[[^\]]*R_f2,R_b10\];/.test(blk)&&ORDER.includes('b10'),"the registry block lists flood_b10.js as R_b10 (the dev server's format), so the warp list has it");
-  ok(NEXT.some(n=>n.need==='item:board'&&n.room==='f1')&&NEXT.some(n=>n.need==='piece:flood'&&n.room==='b10'),'the stuck hint knows the board (f1) and the Flood piece (b10)');
+  ok(/import R_b10 from '\.\/flood_b10\.js';\n/.test(blk)&&/const LIST=\[[^\]]*\bR_b10\b[^\]]*\];/.test(blk)&&ORDER.includes('b10'),"the registry block lists flood_b10.js as R_b10 (the dev server's format), so the warp list has it");
+  { const h=n=>NEXT.find(e=>e.need===n),hits=(e,at)=>!!e&&at.some(a=>a.id===e.room&&a.tx===e.tile[0]&&Math.abs(a.ty-e.tile[1])<=1);
+    ok(hits(h('item:board'),RD.itemAt('board'))&&hits(h('piece:flood'),RD.pieceAt('flood')),`the stuck hint points at a board (${h('item:board').room} ${h('item:board').tile}) and at the Flood piece (${h('piece:flood').room} ${h('piece:flood').tile}), where they lie`)}
   const fmt=await import(G+'dev/roomfmt.js'),text=fs.readFileSync(new URL('rooms/flood_b10.js',G),'utf8'),mod=(await import(G+'rooms/flood_b10.js')).default;
   ok(fmt.serialize(mod,fmt.headerComment(text))===text&&!fmt.check(mod,fmt.headerComment(text)),"b10's file is in the editor's format byte for byte and passes the server's checks");
 }
@@ -263,18 +265,14 @@ console.log('determinism, snapshots, saves');
   ok(mono&&q4&&prev>0,`progress() (the OS 'flood' level, in quarters) only grows while the tide comes on (${prev.toFixed(2)} when it caught him)`);
 }
 
+const {ROUTE,wayHome}=floodRoutes(Bot);
 console.log('the end of the chase and the way home');
 { const S=CLEAN.S;ok(S.room==='f1'&&S.chase&&!S.chase.on&&S.p.x<3*T,'the chase ends at the safe line, by Shallows\' west door');
   run(S,CH.WITHER+5,I());ok(!S.chase&&!S.liq.tide,'a second later the eel and its water are gone');
   S.items.board=0;S.p.dc=0;   /* the long walk home needs no board */
-  const rec=[];const st=(n,f)=>{const r=f();if(!r)note('way home stuck at '+n+' '+S.room+' '+(S.p.x/T).toFixed(1)+','+(ft(S)/T).toFixed(1));return r};
-  const won=st('b7',()=>Bot.go(S,rec,'l',S=>S.room==='b7'))&&st('b7 down',()=>Bot.go(S,rec,'l',S=>ft(S)>=12*T-.1&&S.p.ground,{ks:[-1],any:false}))&&st('b7 west',()=>Bot.go(S,rec,'l',S=>S.p.ground&&S.p.x<10*T&&ft(S)<=12*T+.1,{any:false}))&&
-    st('b7 up 1',()=>Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=9*T+.1,{any:false,max:200}))&&st('b7 up 2',()=>Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=6*T+.1,{any:false,max:200}))&&st('b7 up 3',()=>Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=4*T+.1&&S.p.x>=14*T,{any:false,max:200}))&&
-    st('b7 hole',()=>Bot.go(S,rec,'r',S=>S.p.x>=18*T+3,{ks:[-1],max:200}))&&st('b6',()=>Bot.go(S,rec,'r',S=>S.room==='b6'&&S.p.ground,{ks:[0],rs:Array.from({length:30},(_,i)=>i+1),hs:[1,4,8,12,16,9999],max:150,any:false}))&&
-    st('b6 1',()=>Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=13*T+.1,{any:false,max:200}))&&st('b6 2',()=>Bot.go(S,rec,'r',S=>S.p.ground&&S.p.x>=19*T&&ft(S)<=14*T+.1,{any:false}))&&st('b6 3',()=>Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=11*T+.1,{any:false,max:200}))&&
-    st('b6 4',()=>Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=7*T+.1,{any:false,max:200}))&&st('b6 5',()=>Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=4*T+.1,{any:false,max:200}))&&
-    ['b5','b4','b3','b2','b1','hub'].every(n=>st(n,()=>Bot.go(S,rec,'l',S=>S.room===n,{max:1800})));
-  ok(won&&S.room==='hub'&&S.pieces[FT]===1,`no softlock: with no board, from the safe line through Undertow, up Tidefall and west to the hub with the fragment (${(rec.length/60).toFixed(1)} s; the stages are tools/test_flood.mjs's way home)`);
+  S.latch.b7=1;   /* the only way here is through Undertow's gate, and that latches open */
+  const rec=[],won=wayHome(S,rec);
+  ok(won&&S.room==='hub'&&S.pieces[FT]===1,`no softlock: with no board, from the safe line through Undertow, up Tidefall and west to the hub with the fragment (${(rec.length/60).toFixed(1)} s${won?'':', stopped at '+S.room+' '+(S.p.x/T).toFixed(1)+','+(ft(S)/T).toFixed(1)})`);
 }
 
 console.log('the way in (board + root)');
@@ -298,25 +296,11 @@ const IN={
   const sw=Bot.walk(W,r,'r',S=>S.liq.wet||!S.p.ground&&S.p.x>=17*T,900)&&Bot.swim(W,r,'r',S=>S.p.ground&&S.p.x>=32*T,2400)&&Bot.walk(W,r,'r',S=>S.pieces[FT]===1,900);
   ok(sw,`without the board the grotto pool is a slow swim against its current, then the pedestal (${(r.length/60).toFixed(1)} s): the fragment room never needs an item to see`);
 }
-{ /* from the hub, the whole Flood chain (b1-b7 with the root only, as tools/test_flood.mjs, which other work is reshaping) */
-  const COPY={
-    b1:(S,rec)=>Bot.go(S,rec,'r',S=>S.room==='b2'),b2:(S,rec)=>Bot.go(S,rec,'r',S=>S.room==='b3'),
-    b3:(S,rec)=>Bot.go(S,rec,'r',S=>S.room==='b3'&&S.p.ground&&S.p.x>=28*T&&ft(S)<=12*T+.1,{any:false})&&Bot.walk(S,rec,'',S=>S.p.ground&&!S.p.buf,60)&&Bot.walk(S,rec,'r',S=>S.p.x>=29.4*T,120)&&
-      Bot.plan(S,rec,'l',S=>S.p.ground&&ft(S)<=9*T+.1&&S.p.x<28*T,{jumps:[4,6,8,10,12],max:200})&&Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=9*T+.1&&S.p.x<=11.5*T,{ks:[-1],any:false,max:600})&&
-      Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=6*T+.1,{any:false,max:200})&&Bot.go(S,rec,'r',S=>S.room==='b4',{max:600}),
-    b4:(S,rec)=>Bot.go(S,rec,'r',S=>S.room==='b5'),b5:(S,rec)=>Bot.go(S,rec,'r',S=>S.room==='b6'),
-    b6:(S,rec)=>Bot.go(S,rec,'r',S=>S.p.x>16*T)&&Bot.go(S,rec,'r',S=>ft(S)>=11*T-.1,{ks:[-1],any:false})&&Bot.go(S,rec,'l',S=>S.p.x<=8*T+1,{ks:[-1],max:600})&&
-      Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=13*T+.1,{ks:[0],rs:[2,4,6,8,10],max:120,any:false})&&Bot.go(S,rec,'l',S=>S.room==='b7',{ks:[-1],max:300}),
-    b7:(S,rec)=>Bot.go(S,rec,'l',S=>S.p.x<8*T,{ks:[-1],any:false})&&Bot.go(S,rec,'r',S=>S.p.x>=32*T&&ft(S)<=12*T+.1,{max:1500,any:false})&&
-      Bot.go(S,rec,'r',S=>ft(S)<=9*T+.1,{any:false,hs:[9999,10,20,30]})&&Bot.go(S,rec,'r',S=>ft(S)<=5*T+.1,{any:false,hs:[9999,10,20,30]})&&Bot.go(S,rec,'r',S=>S.room==='f1'),
-  };
-  /* the live routes from tools/test_flood.mjs (other work is reshaping b1-b7), else the copy above */
-  let ROUTE=null;try{const src=fs.readFileSync(new URL('./test_flood.mjs',import.meta.url),'utf8'),m=/\nconst ROUTE=(\{[\s\S]*?)\n\};/.exec(src);if(m)ROUTE=new Function('Bot','T','ft','return '+m[1]+'\n}')(Bot,T,ft)}catch(e){note('could not read ROUTE from tools/test_flood.mjs: '+e.message)}
-  if(!ROUTE||!['b1','b2','b3','b4','b5','b6','b7'].every(k=>typeof ROUTE[k]==='function'))ROUTE=COPY;else note('b1-b7 routes read live from tools/test_flood.mjs');
+{ /* from the hub, the whole Flood chain (b1 to b7: tools/flood_routes.mjs) */
   const S=playState('hub',36*T,192-PH,{root:1});run(S,3,I());const rec=[];let at='hub',won=Bot.go(S,rec,'r',S=>S.room==='b1');
   for(const id of ['b1','b2','b3','b4','b5','b6','b7']){if(!won)break;at=id;won=ROUTE[id](S,rec)}
   if(won){at='f1';won=IN.f1(S,rec)}if(won){at='f2';won=IN.f2(S,rec)}if(won){at='b10';won=IN.b10(S,rec)}
-  ok(won&&S.pieces[FT]===1&&S.chase&&S.chase.on,`from the hub by script: b1-b7 with the root, the board in f1, f2, b10 and the fragment (${(rec.length/60).toFixed(1)} s)${won?'':' STUCK in '+at+' at '+S.room+' '+(S.p.x/T).toFixed(1)+','+(ft(S)/T).toFixed(1)+' (b1-b7 routes from test_flood.mjs; if those rooms are mid-edit, re-run)'}`);
+  ok(won&&S.pieces[FT]===1&&S.chase&&S.chase.on,`from the hub by script: b1-b7 with the root and room1's board, f1, f2, b10 and the fragment (${(rec.length/60).toFixed(1)} s)${won?'':' STUCK in '+at+' at '+S.room+' '+(S.p.x/T).toFixed(1)+','+(ft(S)/T).toFixed(1)}`);
   if(won){const r=chaseRun(S);ok(r.ok,`...and straight on, the chase from there (${r.secs.toFixed(1)} s)`)}
 }
 

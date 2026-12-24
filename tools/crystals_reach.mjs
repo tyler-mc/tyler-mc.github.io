@@ -17,6 +17,7 @@ const {ROOMS}=await import(G+'rooms/index.js');
 const CR=await import(G+'crystals.js');
 const EC=await import(G+'echo.js');
 const U=await import(G+'undo.js');
+const {explore}=await import('./explore.mjs');
 export const I=(o={})=>({l:0,r:0,u:0,d:0,j:0,jp:0,b:0,bp:0,z:0,zp:0,drag:null,any:0,...o});
 export function playState(room,x,y,items={}){const S=newState();Object.assign(S,{lit:1,litT:60,match:1,mode:'play'});Object.assign(S.items,items);
   S.placed=[1,1,1,0];E.enterRoom(S,room,{x,y});if(items.root)S.p.root=1;if(items.board)S.p.dc=1;return S}
@@ -78,6 +79,12 @@ export function waitGo(S,target,o={},items=null,{step=4,max=480,stay=null}={}){
     const f=go(C,target,o,items,false);if(f>=0){for(let i=0;i<w;i++)rstep(S,I());const g=go(S,target,o,items);return g>=0?w+g:-1}}
   return -1}
 
+/* a bot stage by exploration (tools/explore.mjs): finds a way to target on an Undo-free clone and plays it on the real state S.
+   No coordinates to go stale: for the ways through the rooms that a map edit reshapes. Returns the frames used or -1 */
+export function find(S,target,o={}){const C=S.items.undo?noUndo(S):snapshot(S);return hidden(()=>{const r=explore(C,target,o);if(!r.found)return -1;for(const i of r.inputs)rstep(S,i);return r.frames})}
+/* where the Undo item lies */
+export const undoAt=()=>{for(const id in ROOMS){const i=ROOMS[id].items.find(i=>i.id==='undo');if(i)return {id,tx:i.tx,ty:i.ty}}return null};
+
 /* ---------------- shared bot helpers (Fixer A, 2026-11-07): R1's climb (hub to K6) and R2's rooms (K6 to K10), factored
    out of test_crystals_rooms.mjs and test_crystals_rooms2.mjs so tools/test_crystals_chain.mjs can walk the whole tower on
    one carried state. Moved verbatim (same searches, same priorities, same order), so both suites' bots are unchanged ---------------- */
@@ -107,33 +114,27 @@ export function climbR1(B,{len=()=>0,log=console.log}={}){
   const marks={},out={marks};
   const stage=(name,fn)=>{if(B.room&&marks[B.room]===undefined)marks[B.room]=len();const r=fn();if(r<0||B.p.dead){log(`    bot stuck at ${name} (${B.room} ${(B.p.x/T).toFixed(1)},${(ft(B)/T).toFixed(1)})`);return false}if(marks[B.room]===undefined)marks[B.room]=len();return true};
   const idle=n=>play(B,Array(n).fill(I()));
-  const perch=(id,tx)=>stage(id+' perch',()=>go(B,at(id,tx+.5,(ROOMS[id].perches[0].ty+1)*T,2),{budget:40000,prio:toward(tx+.5,(ROOMS[id].perches[0].ty+1)*T)},{root:1,board:1}))&&(idle(PERCH.wait+PERCH.drift+10),B.sit>0);
-  const onW=n=>S=>{if(S.room!=='k3')return false;const e=S.ens.filter(e=>e.k==='plat')[n];return S.p.ground&&Math.abs(ft(S)-e.y)<1&&S.p.x+PW>e.x&&S.p.x<e.x+e.w};
-  const wd=n=>S=>{if(S.room!=='k3')return 1e9;const e=S.ens.filter(e=>e.k==='plat')[n];return Math.hypot(S.p.x-e.x,ft(S)-e.y)};
+  const perch=id=>{const s=ROOMS[id].perches[0],x=s.tx+.5,f=(s.ty+1)*T;return stage(id+' seat',()=>{const a=find(B,at(id,x,f,24));if(a<0)return -1;const b=go(B,at(id,x,f,2),{budget:40000,prio:toward(x,f)},R2I);return b<0?-1:a+b})&&(idle(PERCH.wait+PERCH.drift+10),B.sit>0)};
+  const next=(id,to)=>stage(`${id} to ${to}`,()=>find(B,S=>S.room===to&&S.p.ground));
   const legs=(id,list,items=R2I,next)=>list.every(([x,f])=>stage(`${id} ${x},${f}`,()=>go(B,at(id,x,f),{budget:40000,prio:toward(x,f)},items)))&&
     (!next||stage(id+' exit',()=>go(B,S=>S.room===next&&S.p.ground,{budget:60000,prio:into(next,next==='k2'||next==='k4'||next==='k6'?33:6,-12)},items)));
-  let ok1=stage('hub',()=>go(B,S=>S.room==='k1'&&S.p.ground,{budget:150000,prio:S=>S.room==='k1'?-1e6:S.p.y},{root:1}));
-  out.sat1=ok1&&perch('k1',12);
-  out.ok1=ok1=ok1&&legs('k1',[[26.5,156],[33.5,120],[30,84],[35,36]],R2I,'k2');
-  /* K2: the item, its demo, the vault */
-  let ok2=ok1&&stage('k2 item',()=>go(B,S=>S.items.undo===1,{budget:100000,prio:S=>Math.hypot(S.p.x-16*T,S.p.y-10*T)},R2I));
+  let ok1=stage('hub',()=>find(B,S=>S.room==='k1'&&S.p.ground));
+  out.ok1=ok1=ok1&&next('k1','k2');
+  /* K2: the item, its demo, the way out */
+  let ok2=ok1&&stage('k2 item',()=>{const r=explore(snapshot(B),S=>S.items.undo===1);if(!r.found)return -1;for(const i of r.inputs)rstep(B,i);return r.frames});
   out.demo=null;
   if(ok2){const pick=U.frameOf(B),y0=B.p.y;let drop=0,back=null,f=0,ev=[],undoStart=-1,minM=1;
     while(B.undo.demo&&f<400){const e=play(B,[I()]);ev.push(...e);f++;drop=Math.max(drop,B.p.y-y0);if(e.includes('undo_start'))undoStart=f;if(B.undo.on&&B.undo.buf.length===1)back=U.frameOf(B);minM=Math.min(minM,B.undo.m)}
-    out.demo={f,drop,ok:back===pick,back,pick,undoStart,done:!B.undo.demo}}
-  out.ok2=ok2=ok2&&legs('k2',[[13,144],[9.5,96],[4,36]],R2I,'k3');
-  /* K3: the platforms (root) */
-  out.ok3=ok2&&stage('k3 W1',()=>go(B,onW(2),{budget:60000,prio:S=>Math.abs(S.p.x-10*T)+Math.abs(S.p.y-120),loose:1},{root:1}))&&
-    stage('k3 W2',()=>waitGo(B,onW(1),{budget:15000,prio:wd(1)},{root:1},{stay:onW(2)}))&&
-    stage('k3 W3',()=>waitGo(B,onW(0),{budget:15000,prio:wd(0)},{root:1},{stay:onW(1)}))&&
-    stage('k3 exit',()=>waitGo(B,S=>S.room==='k4'&&S.p.ground,{budget:20000,prio:into('k4',33,-12)},{root:1},{stay:onW(0)}));
+    out.demo={f,drop,y0,ok:back===pick,back,pick,undoStart,done:!B.undo.demo}}
+  out.ok2=ok2=ok2&&next('k2','k3');
+  out.ok3=ok2&&next('k3','k4');
   /* K4: the Echo Hall, solution A */
   let ok4=out.ok3&&legs('k4',[[23.5,168],[28.5,132],[24.5,96],[22,96],[14.5,84]],{})&&stage('k4 plate',()=>go(B,onPlate,{budget:20000,prio:toward(12.5,192),loose:1},{}));
   out.plateF=-1;out.rA=null;
   if(ok4){out.plateF=len()-marks.k4;const r=out.rA=solutionA(B,16,(S,i)=>play(S,[i]));
-    ok4=r.latched&&!r.dead&&stage('k4 exit',()=>go(B,S=>S.room==='k5'&&S.p.ground,{budget:60000,prio:into('k5',6,-12),loose:1},{root:1}))}
+    ok4=r.latched&&!r.dead&&next('k4','k5')}
   out.ok4=ok4;
-  out.ok5=ok4&&perch('k5',14)&&legs('k5',[[20,192],[27,156],[33,120],[31,84],[34.5,36]],R2I,'k6');
+  out.sat=ok4&&perch('k5');out.ok5=out.sat&&next('k5','k6');
   return out}
 
 /* R2's search (test_crystals_rooms2.mjs): the same best-first search with a finer key (shard timers, receiver rings, this
@@ -171,92 +172,58 @@ export const dec=c=>I({l:c&1,r:(c>>1)&1,j:(c>>2)&1,jp:(c>>3)&1,b:(c>>4)&1,bp:(c>
 export function Bot(S){const B={S,rec:[],ok:true,marks:{},log:[]};
   B.play=ins=>{for(const i of ins){const ev=E.step(S,i,[]);B.rec.push(enc(i));if(REC.tick)REC.tick(S,ev);if(ev.includes('die')){B.ok=false;B.log.push(`died (${S.flash}) in ${S.room} at ${(S.p.x/T).toFixed(1)},${(ft(S)/T).toFixed(1)}`);return false}}return true};
   B.idle=n=>B.play(Array(n).fill(I()));
+  /* by exploration (tools/explore.mjs), on the state as it is but Undo-free, the Undo item hidden */
+  B.find=(name,target,o={})=>{if(!B.ok)return false;const C=noUndo(S);const r=hidden(()=>explore(C,target,o));
+    if(!r.found){B.ok=false;B.log.push(`stuck before ${name} in ${S.room} at ${(S.p.x/T).toFixed(1)},${(ft(S)/T).toFixed(1)} (${r.cells} cells explored)`);return false}
+    B.marks[name]=B.rec.length;return hidden(()=>B.play(r.inputs))};
   B.leg=(name,target,o={})=>{if(!B.ok)return false;const C=snapshot(S);C.items.undo=0;C.undo.buf=[];if(o.noEcho)C.echo={on:0,log:[],i:0};
     const r=(o.coarse?reach:reachFine)(C,target,{budget:60000,bad:o.ram?()=>false:ev=>ev.includes('echo_ram')||ev.includes('echo_wrap'),...o});   /* coarse: key() (with loose:1, the Echo out of it), for a leg where the Echo's index in the key starves the search */
     if(!r.found){B.ok=false;B.log.push(`stuck before ${name} in ${S.room} at ${(S.p.x/T).toFixed(1)},${(ft(S)/T).toFixed(1)} (${r.nodes} nodes)`);return false}
     B.marks[name]=B.rec.length;return B.play(r.inputs)};
   return B}
-/* K6 Prism Gallery: from the arrival beside the floor hole up, across the drifter's beam, the exit shelf, into K7 */
-export function k6Bot(B){const pr=S=>Math.abs(S.p.x-12*T)+Math.abs(S.p.y-6*T);
-  B.leg('up',on('k6',S=>S.p.ground&&ft(S)<=8*T+.1&&S.p.x>22*T),{prio:S=>S.p.y});B.leg('cross',on('k6',S=>S.p.ground&&ft(S)<=8*T+.1&&S.p.x<15*T),{prio:pr});
-  B.leg('exit shelf',on('k6',S=>S.p.ground&&ft(S)<=3*T+.1&&S.p.x<11*T),{prio:S=>Math.abs(S.p.x-10*T)+Math.abs(S.p.y-T)});B.leg('k7',S=>S.room==='k7'&&S.p.ground,{prio:wyp});return B.ok}
-/* K7 Atrium */
+/* K6 Prism Gallery: from the arrival beside the floor hole into K7 (the receiver has to light first: it opens the exit) */
+export function k6Bot(B){B.find('k7',S=>S.room==='k7'&&S.p.ground);return B.ok}
+/* K7 Atrium: a springboard of shards over a drifter that aims up at the trapdoor's receiver. SPRING: its row, its middle column
+   (the drifter's), the wall west of it he waits on */
+export const SPRING=(()=>{const R=ROOMS.k7,rx=R.rx[0],y=R.g.findIndex((r,i)=>i>rx.ty&&r[rx.tx]==='Q'),x=rx.tx;let wx=x;while(R.g[y+3][wx]!=='Q')if(--wx<0)throw new Error('k7: no shard west of the springboard, three rows under it');const wy=R.g.findIndex((r,i)=>i>y&&r[wx]==='Q');return {x,row:y,wall:wx,wallRow:wy}})();
 export const k7chamber=id=>on(id,S=>S.p.ground&&ft(S)<=3*T+.1);
-export function k7trick(B,id='k7'){   // from the shard wall's top: onto the springboard, back to the wall, wait for the latch, rewind onto the springboard, up
-  const S=B.S;
-  B.leg('onto springboard',on(id,S=>S.p.ground&&Math.abs(ft(S)-7*T)<.5&&S.p.x>25.5*T&&S.p.x<28.5*T),{prio:S=>Math.abs(S.p.x-27*T)+Math.abs(S.p.y-5*T),ram:1});
-  B.leg('back to the wall',on(id,S=>(S.p.ground||S.p.cl)&&S.p.x<24*T&&ft(S)<=12*T),{prio:S=>Math.abs(S.p.x-21*T)+Math.abs(S.p.y-9*T),ram:1});
+const onSpring=S=>S.p.ground&&Math.abs(ft(S)-SPRING.row*T)<.5&&Math.abs(S.p.x+PW/2-(SPRING.x+.5)*T)<1.6*T;
+export function k7trick(B,id='k7'){   // from the shard wall's top: onto the springboard (the middle shard cracks), back to the wall, wait for the latch, rewind onto the springboard
+  const S=B.S,q=SPRING.x+','+SPRING.row,wall=on(id,S=>(S.p.ground||S.p.cl)&&S.p.x<(SPRING.wall+2)*T&&ft(S)<=(SPRING.wallRow+1)*T);
+  B.find('onto springboard',on(id,S=>S.p.ground&&S.cr.q&&S.cr.q[q]!==undefined));
+  B.leg('back to the wall',wall,{prio:S=>Math.abs(S.p.x-(SPRING.wall-1)*T)+Math.abs(S.p.y-(SPRING.wallRow-2)*T),ram:1});
   let w=0;while(B.ok&&!S.latch[id+':D:x']&&w<240){B.play([I(S.p.cl?{l:S.p.cl<0?1:0,r:S.p.cl>0?1:0}:{})]);w++}
-  const latched=!!S.latch[id+':D:x'],gone=!E.solid(S,ROOMS[id],27,7);
-  let n=0;if(S.items.undo)for(;n<100&&B.ok;n++){B.play([I({z:1,zp:n===0})]);if(!S.undo.on)break;if(S.p.ground&&Math.abs(ft(S)-7*T)<.5&&S.p.x>25.5*T&&S.p.x<28.5*T&&E.solid(S,ROOMS[id],27,7)){B.play([I()]);break}}
+  const latched=!!S.latch[id+':D:x'],gone=!E.solid(S,ROOMS[id],SPRING.x,SPRING.row);
+  /* rewind until he is back on the whole springboard with time to jump: the first such step from which he gets up */
+  let n=0;if(S.items.undo)for(;n<100&&B.ok;n++){B.play([I({z:1,zp:n===0})]);if(!S.undo.on)break;
+    if(onSpring(S)&&E.solid(S,ROOMS[id],SPRING.x,SPRING.row)&&n%3===0){const C=noUndo(S);E.step(C,I(),[]);if(hidden(()=>explore(C,k7chamber(id),{iters:4000,stay:[id]})).found){B.play([I()]);break}}}
   return {latched,gone,steps:n};
 }
 /* the climbs from K7's entry to the shard wall's top (k0: the frame the trick starts), the trick, the chamber, into K8 */
-export function k7Approach(B){
-  B.leg('B1',on('k7',S=>S.p.ground&&Math.abs(ft(S)-22*T)<.5&&S.p.x>11*T&&S.p.x<15*T),{prio:S=>S.p.y+Math.abs(S.p.x-12*T)*.2,k:6,ram:1});
-  B.leg('B2',on('k7',S=>S.p.ground&&Math.abs(ft(S)-15*T)<.5&&S.p.x>14*T&&S.p.x<18*T),{prio:S=>S.p.y+Math.abs(S.p.x-16*T)*.2,k:6,ram:1});
-  B.leg('shard wall top',on('k7',S=>S.p.ground&&Math.abs(ft(S)-11*T)<.5&&S.p.x>20*T&&S.p.x<23*T),{prio:S=>Math.abs(S.p.x-21*T)+Math.abs(S.p.y-9*T),ram:1});
-  return B.rec.length}
+export function k7Approach(B){B.find('shard wall top',on('k7',S=>S.p.ground&&Math.abs(ft(S)-SPRING.wallRow*T)<.5&&S.p.x+PW>(SPRING.wall-1)*T&&S.p.x<(SPRING.wall+1)*T));return B.rec.length}
 export function k7Bot(B){const k0=k7Approach(B),tr=k7trick(B);
-  B.leg('chamber',k7chamber('k7'),{prio:S=>S.p.y,ram:1});B.leg('k8',S=>S.room==='k8'&&S.p.ground,{prio:wyp,ram:1});return {k0,tr}}
-/* K8 Vault Gate */
+  /* the springboard gives him under a second and the Echo is on his heels, so one search can miss: a few seeds, on a copy, the first that gets up */
+  const up=S=>S.room==='k8'&&S.p.ground;let seed=7;if(B.ok)for(let s=7;s<13;s++){const C=noUndo(B.S);if(hidden(()=>explore(C,up,{iters:20000,seed:s})).found){seed=s;break}}
+  B.find('k8',up,{iters:20000,seed});return {k0,tr}}
+/* K8 Vault Gate: four receivers (runes) open the vault door. rune(i): his latch for receiver i of the room's list, left to right */
 export const k8=f=>on('k8',f);
-export const LANDING=[10,8];
-/* segment A, from the entry: up the hall, the cracked corner (lock 3), across the pit (lock 1) onto its switch */
-export function k8A(A,{ram=0}={}){   /* ram:1 lets the legs ram or wrap the Echo (a carried visit, where it follows him up from the arrival) */
-  const R=ram?{ram:1}:{};
-  A.leg('up',k8(S=>S.p.ground&&ft(S)<=9*T+.1&&S.p.x>28*T),{prio:S=>S.p.y,...R});
-  A.leg('X drill',S=>!!S.latch['k8:R:38,4'],{prio:S=>-S.p.x+S.p.y,...R});
-  A.leg('takeoff',k8(S=>S.p.ground&&ft(S)<=9*T+.1&&S.p.x<30*T&&S.p.x>27.5*T),{prio:S=>Math.abs(S.p.x-29*T)+Math.abs(S.p.y-7*T),...R});
-  A.leg('pit',k8(S=>S.p.ground&&ft(S)<=9*T+.1&&S.p.x<14*T),{prio:S=>S.p.x,budget:150000,...R});
-  A.leg('Q1',S=>S.cr.q&&S.cr.q['14,9']!==undefined,{prio:S=>-S.p.x,...R});
-  A.leg('off Q1',k8(S=>S.p.ground&&S.p.x<12*T&&ft(S)<=9*T+.1),{prio:S=>S.p.x,...R});A.idle(80);return A.ok}
-/* the Undo lock: from the gate's front, over the closet, down the shaft to the plate, stand s, rewind, wait at the gate, in to Q4, out */
-export function k8trick(B,{s=20,undo=true}={}){
-  const S=B.S,g0=B.rec.length;B.idle(10);   /* a beat at the gate's front (where the rewind should bring him back) */
-  /* no ram on the way to the plate (Fixer A, after the engine's ram fix: a ram now pushes a waiting Echo back too, lag never
-     under 120, so every ram on the way delays the Echo's replay of the stand past the window) */
-  B.leg('closet roof',k8(S=>S.p.ground&&ft(S)<=5*T+.1&&S.p.x<10*T&&S.p.x>4*T),{prio:S=>S.p.y+S.p.x*.1});
-  B.leg('shaft',k8(S=>S.p.ground&&ft(S)>=16*T-.1&&S.p.x<5*T),{prio:S=>-S.p.y+Math.abs(S.p.x-2*T)*.3});
-  {let n=0;while(B.ok&&!S.plate&&n<200){B.play([I({r:1})]);n++}let m=0;while(B.ok&&Math.abs(S.p.vx)>.01&&m<20){B.play([I()]);m++}}
-  const res={plate:S.plate===1,toPlate:B.rec.length-g0,hist:S.undo.buf.length};
-  B.idle(s);
-  let steps=0;if(undo)for(let k=0;k<100&&B.ok;k++){B.play([I({z:1,zp:k===0})]);if(!S.undo.on)break;steps++;if(k>8&&S.p.ground&&S.p.x>=9.5*T&&S.p.x<12.5*T&&ft(S)<=9*T+.1){B.play([I()]);break}}
-  res.steps=steps;
-  if(!undo)B.leg('back to the gate',k8(S=>S.p.ground&&ft(S)<=9*T+.1&&S.p.x>=9.5*T&&S.p.x<12.5*T),{prio:S=>Math.abs(S.p.x-11*T)+Math.abs(S.p.y-7*T),ram:1,budget:20000});
-  /* wait a step east of where the rewind left him (the Echo comes back to that spot at the seam, 120 frames on), then into the gate as it opens */
-  if(!(S.p.ground&&ft(S)<=9*T+.1&&S.p.x>=12*T&&S.p.x<13.5*T))B.leg('beside the gate',k8(S=>S.p.ground&&Math.abs(ft(S)-9*T)<.5&&S.p.x>=12*T&&S.p.x<13.5*T),{prio:S=>Math.abs(S.p.x-12.5*T)+Math.abs(S.p.y-7*T),ram:1,noEcho:1,budget:20000});
-  {let m=0;while(B.ok&&Math.abs(S.p.vx)>.01&&m<20){B.play([I()]);m++}}
-  /* wait for the gate; his own Echo (replaying the way he went) may walk into him while he waits: ram it (a dash pushes it back
-     along its log and leaves it harmless a moment), then step back to the gate's side */
-  let w=0;while(B.ok&&S.gate<.5&&w<400){const q=EC.echoBox(S);
-    if(q&&S.echo.i>=0&&!EC.echoHarmless(S)&&Math.abs(q.y-S.p.y)<20&&Math.abs(q.x-S.p.x)<40&&S.p.dc){   /* never a waiting one (i<0): it stands still at his start */const d=q.x<S.p.x?{l:1}:{r:1};B.play([I({...d,b:1,bp:1})]);for(let i=0;i<12&&B.ok;i++)B.play([I(d)]);w+=13;continue}
-    if(S.p.ground&&(S.p.x<11.5*T||S.p.x>13.5*T)){B.play([I(S.p.x<11.5*T?{r:1}:{l:1})]);w++;continue}
-    B.play([I()]);w++}res.wait=w;
-  let k=0;while(B.ok&&(S.gate>=.5||S.latch.k8)&&!(S.cr.q&&S.cr.q['6,9']!==undefined)&&k<120){B.play([I({l:1})]);k++}
-  res.gate=!!S.latch.k8;
-  let b=0;while(B.ok&&res.gate&&S.p.x<7.5*T&&b<60){B.play([I({r:1})]);b++}   /* off the switch before it falls */
-  for(let i=0;i<60&&B.ok;i++)B.play([I()]);
-  res.r4=!!S.latch['k8:R:6,5'];return res;
-}
-/* segment B: over the closet roof, down the shaft, surf the lava moat to the walled-off far bank, on its switch and off */
-export function k8Moat(BB,{ram=0}={}){const SB=BB.S,R=ram?{ram:1}:{};
-  BB.leg('closet roof',k8(S=>S.p.ground&&ft(S)<=5*T+.1&&S.p.x<10*T&&S.p.x>4*T),{prio:S=>S.p.y+S.p.x*.1,...R});
-  BB.leg('shaft',k8(S=>S.p.ground&&ft(S)>=16*T-.1&&S.p.x<5*T),{prio:S=>-S.p.y+Math.abs(S.p.x-2*T)*.3,...R});
-  BB.leg('moat',k8(S=>S.p.ground&&S.p.x>=27.5*T&&ft(S)<=16*T+.1),{prio:S=>-S.p.x,ram:1});
-  {let m=0;while(BB.ok&&!(SB.cr.q&&SB.cr.q['29,16']!==undefined)&&m<30){BB.play([I({r:1})]);m++}m=0;while(BB.ok&&SB.p.x>27.9*T&&m<40){BB.play([I({l:1})]);m++}BB.idle(70)}   /* on the switch, then back off it before it falls */
-  return BB.ok}
-/* segment D: the vault door open, over the closet roof and out into K9 */
-export function k8Out(BD,{ram=0}={}){const R=ram?{ram:1}:{};BD.leg('closet roof',k8(S=>S.p.ground&&ft(S)<=5*T+.1&&S.p.x<10*T&&S.p.x>4*T),{prio:S=>S.p.y+S.p.x*.1,...R});BD.leg('k9',S=>S.room==='k9'&&S.p.ground,{prio:wyp,...R});return BD.ok}
-/* K9 Delete Hush: in from below, the seat (the hush), up into K10 */
-export function k9Bot(B){const S=B.S;
-  B.leg('into k9',S=>S.room==='k9'&&S.p.ground,{prio:wyp});
-  const seat=ROOMS.k9.perches[0];B.leg('to the seat',on('k9',S=>S.p.ground&&Math.abs(S.p.x+PW/2-(seat.tx*T+T/2))<3&&Math.abs(ft(S)-(seat.ty+1)*T)<.5),{prio:S=>Math.abs(S.p.x+PW/2-(seat.tx*T+T/2))+Math.abs(S.p.y-(seat.ty-1)*T)});
-  B.idle(140);const sat=S.sit>0;
-  B.leg('up to k10',S=>S.room==='k10'&&S.p.ground,{prio:S=>wyp(S)+(S.room==='k9'?Math.abs(S.p.x-30*T)*.2:0)});
-  return {sat}}
-/* K10 Delete Core: walk into the fragment (piece index ck) */
-export function k10Frag(B,ck){const P=ROOMS.k10.pedestals[0];B.leg('the fragment',S=>S.pieces[ck]===1,{prio:S=>Math.abs(S.p.x-P.tx*T)+S.p.y*.2});return B.ok}
+export const runeKey=(x,y)=>`k8:R:${x},${y}`;
+export const RUNES={corner:0,pit:0,moat:0,closet:0};
+{const R=ROOMS.k8,gx=R.gates[0].tx,by=R.rx.slice().sort((a,b)=>a.tx-b.tx),liq=R.g.findIndex(r=>r.includes('L'));   /* the closet behind the gate, the thorn pit, the bank past the lava moat, the cracked corner */
+  const key=r=>runeKey(r.tx,r.ty);RUNES.closet=key(by.find(r=>r.tx<gx));RUNES.corner=key(by.find(r=>R.g.some((row,y)=>row[r.tx]==='X')));RUNES.moat=key(by.find(r=>r.ty>liq-6&&r.tx>gx));RUNES.pit=key(by.find(r=>![RUNES.closet,RUNES.corner,RUNES.moat].includes(key(r))))}
+const lit=k=>k8(S=>!!S.latch[k]&&S.p.ground);
+const crabOf=S=>S.ens.find(e=>e.k==='crab');
+export function k8Rune(B,name){return B.find('rune '+name,lit(RUNES[name]),{stay:['k8']})}
+/* the gate: the crab, rammed into its shell on the plate, holds it while he goes round and in (that latches it), then the closet's switch */
+export function k8Gate(B){const c=S=>`${crabOf(S).wrap>0?1:0}.${Math.round(crabOf(S).x/T)}`,pl=ROOMS.k8.plates[0];
+  B.find('the crab on the plate',k8(S=>S.plate===1&&crabOf(S).wrap>200&&Math.abs(crabOf(S).x-pl.tx*T)<14),{stay:['k8'],extra:c});
+  /* the shell lasts 5 s, about as long as the way round: keep the quickest ways (fast) */
+  B.find('through the gate',S=>!!S.latch.k8,{stay:['k8'],extra:S=>crabOf(S).wrap>0?1:0,iters:40000,fast:1});return k8Rune(B,'closet')}
+export function k8Out(BD){BD.find('k9',S=>S.room==='k9'&&S.p.ground);return BD.ok}
+/* K9 Delete Hush: in from below, the seat (the hush), then the fragment in its cup (piece index ck) */
+export function k9Seat(B){const S=B.S,seat=ROOMS.k9.perches[0],x=seat.tx+.5,f=(seat.ty+1)*T;
+  B.find('near the seat',at('k9',x,f,24));B.leg('to the seat',at('k9',x,f,3),{prio:toward(x,f)});B.idle(140);return S.sit>0}
+export function crystalsFrag(B,ck){B.find('the fragment',S=>S.pieces[ck]===1);return B.ok}
 
 /* ---------------- fairness (CL6), the escape bar (Fixer A, 2026-11-07) ----------------
    A rewound state is fair if from that exact state he can reach the next room, or leave the room any other way (the hatch or

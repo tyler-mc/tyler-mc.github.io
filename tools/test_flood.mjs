@@ -8,6 +8,7 @@ const P=await import(G+'player.js');
 const L=await import(G+'liquid.js');
 const B=await import(G+'board.js');
 const F=await import(G+'fish.js');
+const RD=await import('./roomdata.mjs'),{floodRoutes}=await import('./flood_routes.mjs');
 let fails=0,passes=0;
 const ok=(c,msg)=>{if(c){passes++;console.log('  ok  ',msg)}else{fails++;console.log('  FAIL',msg)}};
 const I=(o={})=>({l:0,r:0,u:0,d:0,j:0,jp:0,b:0,bp:0,drag:null,any:0,...o});
@@ -170,10 +171,15 @@ const Bot={
 Bot.swim=(S,rec,dir,target,max=1200,k=15)=>{for(let i=0;i<max;i++){if(target(S))return true;const c=enc(dir==='l',dir==='r',1,i%k===0,0),ev=E.step(S,dec(c),[]);rec.push(c);if(ev.includes('die'))return false}return target(S)};
 const R20=Array.from({length:40},(_,i)=>i+1);
 
+const {ROUTE,wayHome,overPool3,LANE7,GATE7}=floodRoutes(Bot);
+
 console.log('f1 Shallows');
+/* Undertow as he leaves it for Shallows: on the lane just west of the gate, the gate already latched open (it takes the board and
+   the crab to open it: the b7 tests below; latched, it stays open for good) */
+const byGate=(items={})=>{const S=playState('b7',0,0,items);S.latch.b7=1;E.enterRoom(S,'b7',{x:(LANE7.x1-1)*T,y:LANE7.row*T-PH});if(items.root)S.p.root=1;if(items.board)S.p.dc=1;run(S,3,I());return S};
 { const R=ROOMS.f1,U=ROOMS.b7;ok(R.biome==='flood'&&R.at[0]===U.at[0]+U.w&&R.at[1]+11===U.at[1]+1,`f1 joins Undertow's east edge, its west opening (rows 11-13) on Undertow's top lane (at ${R.at}; moved for the pre-board rooms)`);
-  { const S=playState('b7',38*T,48-PH);run(S,3,I());const r=[];const won=Bot.plan(S,r,'r',S=>S.room==='f1',{jumps:R20.map(i=>i*5),max:400,any:true});
-    ok(won&&S.room==='f1','walking east off Undertow\'s far ledge enters Shallows');
+  { const S=byGate({root:1,board:1}),r=[];const won=Bot.plan(S,r,'r',S=>S.room==='f1',{jumps:R20.map(i=>i*2),roots:[0,10,14,18,22,26],max:400,any:true});
+    ok(won&&S.room==='f1','a jump east off Undertow\'s lane, through its open gate, enters Shallows');
     const B2=playState('f1',4*T,192-PH);run(B2,3,I());ok(Bot.plan(B2,[],'l',S=>S.room==='b7',{jumps:R20.map(i=>i*5),max:400,any:true}),'...and back west, up the rock step, into Undertow');
     const D=newState();D.mode='dark';D.match=1;D.p.x=64*T;D.p.y=192-PH;run(D,300,I({r:1,j:1,jp:1}));ok(D.room==='hub','before the torch the dark hub still cannot be left east');}
   ok(R.spawns.length===0&&R.torches.length>=2,'no enemies in the teaching room; torches at both lessons');
@@ -246,20 +252,22 @@ function climbOut(S,rec){
   for(const [n,x,y] of PIT_CELLS){const S=at('f1',x,y,NO),r=[];ok(climbOut(S,r)&&!S.items.root,`no items: from ${n} he climbs out of the pit and walks back west into Undertow (${(r.length/60).toFixed(1)} s)`)}
   for(const x of PIT_WATER){const S=drop('f1',x*T,19*T,NO),r=[];ok(climbOut(S,r),`no items: fallen into the water at x ${x}, he swims to the bank, climbs out and walks back west into Undertow (${(r.length/60).toFixed(1)} s)`)}
   for(const x of [18,22,24.4]){const S=drop('f1',x*T,19*T,{board:1}),r=[];ok(climbOut(S,r),`no root, board in hand: from the water at x ${x} he gets out the same way (${(r.length/60).toFixed(1)} s)`)}
-  // a fresh player from Undertow (moved from the hub with the pre-board rooms): no root, he picks up the board on the way, then walks, jumps or dashes into the pit
+  // the pit is no trap even without the root: just inside the west door (Undertow's gate means he now always owns the board, and
+  // Clownfish Pools the root, by the time he is here), he picks up the board on the way, then walks, jumps or dashes into the pit
+  const inF1=()=>{const S=playState('f1',PW,RD.doorway('f1','l','b7').at(-1)*T+T-PH,NO);run(S,3,I());return S};
   for(const how of ['walks','jumps','dashes']){
-    const S=playState('b7',38*T,48-PH,NO);run(S,3,I());const r=[];
-    const won=Bot.plan(S,r,'r',S=>S.room==='f1',{jumps:R20.map(i=>i*5),max:400,any:true})&&Bot.walk(S,r,'r',S=>S.p.x+PW>=14*T-1,600)&&
+    const S=inF1(),r=[];
+    const won=Bot.walk(S,r,'r',S=>S.p.x+PW>=14*T-1,600)&&
       (how==='walks'?Bot.walk(S,r,'r',S=>feetY(S)>16*T+6,120):Bot.plan(S,r,'r',S=>feetY(S)>16*T+6,{jumps:how==='jumps'?[1]:[0],dashes:how==='dashes'?[1]:[0],any:true}))&&
       Bot.walk(S,r,'',S=>S.p.ground||S.p.surf||S.liq.wet,200);
-    ok(won&&S.items.board&&!S.items.root&&climbOut(S,r),`no root: a fresh player who ${how} into the pit from Undertow gets back out to Undertow (${(r.length/60).toFixed(1)} s)`);
+    ok(won&&S.items.board&&!S.items.root&&climbOut(S,r),`no root: a fresh player who ${how} into the pit from the west door gets back out to Undertow (${(r.length/60).toFixed(1)} s)`);
   }
-  { // no items at all: from Undertow he hops over the board, walks off the lip, and still gets out
-    const S=playState('b7',38*T,48-PH,NO);run(S,3,I());const r=[];
-    const won=Bot.plan(S,r,'r',S=>S.room==='f1',{jumps:R20.map(i=>i*5),max:400,any:true})&&Bot.walk(S,r,'r',S=>S.p.x+PW>=7*T,300)&&
+  { // no items at all: from the west door he hops over the board, walks off the lip, and still gets out
+    const S=inF1(),r=[];
+    const won=Bot.walk(S,r,'r',S=>S.p.x+PW>=7*T,300)&&
       Bot.plan(S,r,'r',S=>S.p.x>9*T,{jumps:[1,2,4,6,8],max:120})&&Bot.walk(S,r,'r',S=>feetY(S)>16*T+6,300)&&Bot.walk(S,r,'',S=>S.p.ground||S.liq.wet,200);
     const bare=won&&!S.items.board&&!S.items.root;
-    ok(bare&&climbOut(S,r),`no items: a player who hops the board and walks into the pit from Undertow gets back out to Undertow (${(r.length/60).toFixed(1)} s)`);
+    ok(bare&&climbOut(S,r),`no items: a player who hops the board and walks into the pit from the west door gets back out to Undertow (${(r.length/60).toFixed(1)} s)`);
   }
 }
 
@@ -318,24 +326,6 @@ Bot.sit=(S,rec)=>{for(let i=0;i<PERCH.wait+PERCH.drift;i++){E.step(S,I(),[]);rec
 /* walk onto the seat at tile x tx (centred within 3 px), then sit */
 Bot.perch=(S,rec,tx)=>{const c=tx*T+T/2,d=S.p.x+PW/2<c?'r':'l';return Bot.walk(S,rec,d,S=>Math.abs(S.p.x+PW/2-c)<3,300)&&Bot.sit(S,rec)};
 const ft=S=>S.p.y+PH,onPerch=S=>S.p.ground&&!!perchOf(ROOMS[S.room],S.p);
-/* each room's route with the root and no board, from wherever he enters to the next room; perch: sit on the seat first */
-const ROUTE={
-  b1:(S,rec,perch)=>(!perch||Bot.go(S,rec,'r',S=>S.p.ground&&S.p.x>=33*T&&ft(S)<=13*T+.1,{any:false})&&Bot.perch(S,rec,36))&&Bot.go(S,rec,'r',S=>S.room==='b2'),
-  b2:(S,rec)=>Bot.go(S,rec,'r',S=>S.room==='b3'),
-  /* b3: the current carries him east to the island; the tunnel takes him back west over the pool to the ledge; up onto the roof, east, down the stair */
-  b3:(S,rec)=>Bot.go(S,rec,'r',S=>S.room==='b3'&&S.p.ground&&S.p.x>=28*T&&ft(S)<=12*T+.1,{any:false})&&Bot.walk(S,rec,'',S=>S.p.ground&&!S.p.buf,60)&&Bot.walk(S,rec,'r',S=>S.p.x>=29.4*T,120)&&
-    Bot.plan(S,rec,'l',S=>S.p.ground&&ft(S)<=9*T+.1&&S.p.x<28*T,{jumps:[4,6,8,10,12],max:200})&&Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=9*T+.1&&S.p.x<=11.5*T,{ks:[-1],any:false,max:600})&&
-    Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=6*T+.1,{any:false,max:200})&&Bot.go(S,rec,'r',S=>S.room==='b4',{max:600}),
-  b4:(S,rec)=>Bot.go(S,rec,'r',S=>S.room==='b5'),
-  /* b5: the seat is at the tunnel mouth (13,7), past the block; from it he goes back up onto the block, then the slab */
-  b5:(S,rec,perch)=>(!perch||Bot.go(S,rec,'r',S=>S.p.ground&&S.p.x>=11.5*T&&Math.abs(ft(S)-8*T)<.5,{any:false})&&Bot.walk(S,rec,'',S=>S.p.ground&&!S.p.buf,120)&&Bot.perch(S,rec,13)&&
-    Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=6*T+.1,{any:false,max:300}))&&Bot.go(S,rec,'r',S=>S.room==='b6'),
-  b6:(S,rec)=>Bot.go(S,rec,'r',S=>S.p.x>16*T)&&Bot.go(S,rec,'r',S=>ft(S)>=11*T-.1,{ks:[-1],any:false})&&Bot.go(S,rec,'l',S=>S.p.x<=8*T+1,{ks:[-1],max:600})&&
-    Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=13*T+.1,{ks:[0],rs:[2,4,6,8,10],max:120,any:false})&&Bot.go(S,rec,'l',S=>S.room==='b7',{ks:[-1],max:300}),
-  /* b7: the slab hangs low over the undertow from col 12, so he walks off the pit ledge into the water and swims it from there */
-  b7:(S,rec)=>Bot.go(S,rec,'l',S=>S.p.x<8*T,{ks:[-1],any:false})&&Bot.walk(S,rec,'r',S=>S.liq.wet,200)&&Bot.go(S,rec,'r',S=>S.p.x>=32*T&&ft(S)<=12*T+.1,{max:1500,any:false})&&
-    Bot.go(S,rec,'r',S=>ft(S)<=9*T+.1,{any:false,hs:[9999,10,20,30]})&&Bot.go(S,rec,'r',S=>ft(S)<=5*T+.1,{any:false,hs:[9999,10,20,30]})&&Bot.go(S,rec,'r',S=>S.room==='f1'),
-};
 const stage=(id,f)=>{const ok=f();if(!ok)console.log('    route stuck in',id);return ok};
 { // layout: ids, names, places, and the hub exit
   ok(PRE.every(id=>ROOMS[id]&&ROOMS[id].biome==='flood')&&PRE.map(id=>ROOMS[id].name).join(', ')==='Tideshore, Swim Steps, Current Run, Clownfish Pools, Glass Reach, Tidefall, Undertow',
@@ -345,7 +335,7 @@ const stage=(id,f)=>{const ok=f();if(!ok)console.log('    route stuck in',id);re
     'b1 to b6 run east along the top from the hub, b7 lies under b5 and b6, f1 and f2 run east from b7 (not mirrored)');
   const fl=ORDER.filter(id=>ROOMS[id].biome==='flood');
   ok(fl.every(id=>{const R=ROOMS[id];return R.at[0]>=48&&R.at[1]>=0&&R.at[0]+R.w-1<=494&&R.at[1]+R.h-1<=40}),`every Flood room lies in the Flood box of the world plan (x 48..494, y 0..40): ${fl.map(id=>id+' '+ROOMS[id].at).join(' ')}`);
-  ok(PRE.every(id=>!ROOMS[id].items.length),'no item in b1 to b7 (the board waits in f1)');
+  ok(PRE.every(id=>!ROOMS[id].items.length)&&ROOMS.room1.items.some(i=>i.id==='board')&&RD.doorway('b7','l','room1').length>=3,"no item in b1 to b7; the first board waits in room1, off Undertow's west side");
   const H=ROOMS.hub,col=H.g.map(r=>r[71]).join('').slice(0,16);
   ok(!col.includes('=')&&col.slice(11,14)==='...'&&H.g[14][71]==='~'&&ROOMS.b1.g[14][0]==='~',`the hub's east exit has no rubble (rubble means sealed; the rubble below row 15 is the Molten funnel): an open way over a rock step with water sunk in its top, the tide that runs on into Tideshore (col 71, rows 0-15: ${col})`);
   ok(ROOMS.b1.perches.length===1&&ROOMS.b5.perches.length===1,'the calm rooms (b1 Tideshore, b5 Glass Reach) each have a seat');
@@ -353,36 +343,41 @@ const stage=(id,f)=>{const ok=f();if(!ok)console.log('    route stuck in',id);re
   for(const [id,tx,ty] of [['b1',36,12],['b5',13,7]]){const S=at(id,tx*T+T/2-PW/2,(ty+1)*T-PH,{root:1});run(S,PERCH.wait+PERCH.drift,I());ok(S.sit>=PERCH.drift-5&&onPerch(S),`${id}: standing still on the seat he sits (${S.sit} frames) and the camera drifts toward its look`)}
 }
 const TIMES={};
-{ // each room with the root and no board: from its way in to the next room, then replayed exactly
+{ // each room with the root and no board (Undertow's route fetches it from room1): from its way in to the next room, then replayed exactly
   const starts={b1:['hub',36*T,192-PH],b2:['b1',44*T,168-PH],b3:['b2',33*T,144-PH],b4:['b3',37*T,144-PH],b5:['b4',41*T,96-PH],b6:['b5',33*T,48-PH],b7:['b6',3*T-3,204-PH-6]};
   for(const id of PRE){const [r0,x,y]=starts[id],S=playState(r0,x,y,{root:1});run(S,3,I());const rec=[],start=snapshot(S);
     const won=Bot.go(S,rec,r0==='b6'?'':'r',S=>S.room===id,{ks:r0==='b6'?[-1]:undefined,max:600})&&stage(id,()=>ROUTE[id](S,rec,false));
     TIMES[id]=rec.length/60;
     restore(S,start);let died=0;for(const c of rec)if(E.step(S,dec(c),[]).includes('die'))died++;
     const nxt=id==='b7'?'f1':PRE[PRE.indexOf(id)+1];
-    ok(won&&!died&&S.room===nxt&&!S.items.board,`${id} ${ROOMS[id].name}: root, no board, from ${r0} through to ${nxt}, replayed with no deaths (${(rec.length/60).toFixed(1)} s incl. the way in)`)}
+    ok(won&&!died&&S.room===nxt&&!!S.items.board===(id==='b7'),`${id} ${ROOMS[id].name}: root, ${id==='b7'?'the board fetched from room1':'no board'}, from ${r0} through to ${nxt}, replayed with no deaths (${(rec.length/60).toFixed(1)} s incl. the way in)`)}
 }
-{ // no items at all: the first three rooms go through, and from anywhere in b1 to b4 he can walk (or swim) back west
+{ // no items at all: Tideshore goes through and Swim Steps' wall stops him; and from anywhere he can then be he walks (or swims) back west
   const S=playState('hub',36*T,192-PH,{});run(S,3,I());const rec=[];
-  const won=Bot.go(S,rec,'r',S=>S.room==='b1')&&ROUTE.b1(S,rec)&&ROUTE.b2(S,rec)&&ROUTE.b3(S,rec);
-  ok(won&&S.room==='b4'&&!S.items.root,`no items: from the hub through Tideshore, Swim Steps and Current Run into b4 (${(rec.length/60).toFixed(1)} s)`);
+  const won=Bot.go(S,rec,'r',S=>S.room==='b1')&&ROUTE.b1(S,rec);
+  ok(won&&S.room==='b2'&&!S.items.root,`no items: from the hub through Tideshore into Swim Steps (${(rec.length/60).toFixed(1)} s)`);
   const back={b1:'hub',b2:'b1',b3:'b2',b4:'b3'};
-  const spots=[['b1',46*T,168-PH,'the far end'],['b1',10*T,13*T,'tide A'],['b1',27*T,13*T,'tide B'],['b2',34*T,144-PH,'the far end'],['b2',8*T,13*T,'pool 1'],['b2',15*T,13*T,'the stone pool'],['b2',21.5*T,13*T,'the slot by the stone'],['b2',28*T,11*T,'pool 3'],
+  const spots=[['b1',46*T,168-PH,'the far end'],['b1',10*T,13*T,'tide A'],['b1',27*T,13*T,'tide B'],['b2',34*T,144-PH,'the far end',1],['b2',8*T,13*T,'pool 1'],['b2',15*T,13*T,'the stone pool'],['b2',21.5*T,13*T,'the slot by the stone'],['b2',28*T,11*T,'pool 3',1],
     ['b3',38*T,144-PH,'the far end'],['b3',10*T,11*T,'pool A'],['b3',29*T,144-PH,'the island'],['b3',15*T,9*T-PH,'the tunnel'],['b3',11.2*T,9*T-PH,'the ledge'],['b3',20*T,6*T-PH,'the roof'],['b4',34*T,144-PH,'the foot of the wall'],['b4',11*T,11*T,'pool 1'],['b4',25*T,11*T,'pool 2']];
-  for(const [id,x,y,n] of spots){const S=playState(id,x,y,{});if(id==='b4')S.ens=[];run(S,60,I());const r=[];
-    ok(Bot.go(S,r,'l',S=>S.room===back[id],{max:2400})&&!S.p.dead,`no items: from ${n} of ${id} he gets back west into ${back[id]} (${(r.length/60).toFixed(1)} s${id==='b4'?', fish removed: geometry only':''})`)}
+  /* past Swim Steps' wall (the last field, 1) he has the root, or he could not be there */
+  for(const [id,x,y,n,rt] of spots){const S=playState(id,x,y,rt?{root:1}:{}),fish=S.ens.some(e=>e.k==='fish')&&id!=='b3';if(fish)S.ens=[];run(S,60,I());const r=[];
+    if(id==='b2'&&S.p.ground)overPool3(S,r);
+    ok(Bot.go(S,r,'l',S=>S.room===back[id],{max:2400})&&!S.p.dead,`${rt?'root only':'no items'}: from ${n} of ${id} he gets back west into ${back[id]} (${(r.length/60).toFixed(1)} s${fish?', fish removed: geometry only':''})`)}
   for(const x of [30,32,33,34.4]){const l=leak(at('b4',x*T,144-PH,{}),'r',S=>S.room!=='b4'||(S.p.ground&&ft(S)<=8*T+.1));ok(!l,`no root: from x ${x} under b4's wall (4 tiles) he never gets up to the way on${l?' LEAK '+JSON.stringify(l):''}`)}
 }
-{ // b2: the second pool's far bank is a wall three tiles above the water, so no stroke climbs it; the stone in the pool, flush with the water, is the one way up
-  const R=ROOMS.b2,top=S=>S.room==='b2'&&S.p.ground&&S.p.x+PW>23*T+2&&ft(S)<=11*T+.1,onStone=S=>S.p.ground&&Math.abs(ft(S)-14*T)<.5&&S.p.x+PW>19*T+2&&S.p.x<21*T-2;
-  ok([11,12,13].every(y=>R.g[y][23]==='#')&&R.g[10][23]!=='#'&&R.g[14][22]==='~'&&[14,15,16].every(y=>R.g[y].slice(19,21)==='##')&&R.g[13].slice(19,21)==='..'&&R.g[14][18]==='~'&&R.g[14][21]==='~',
-    "b2: the second pool (surface row 14) ends at a wall 3 tiles up (col 23, top row 11); a 2-wide stone flush with the water stands two tiles out from it (cols 19-20)");
-  ok(R.g[14][12]==='#'&&R.g[13][12]!=='#'&&R.g[14][3]==='#'&&R.g[14][11]==='#'&&R.g[12][24]==='#'&&R.g[11][24]!=='#'&&R.g[12][32]==='#'&&R.g[11][32]!=='#','b2: every other bank of the three pools is flush with its water (a stroke climbs out)');
-  ROOMS.b2ns=parse({id:'b2ns',name:'b2 without its stone',biome:'flood',at:[4200,4000],grid:R.g.map((r,y)=>y>=14&&y<=16?r.slice(0,19)+'~~'+r.slice(21):r),ents:[]});
+{ // b2: the stone pool's far bank is a wall no stroke climbs; the stone in the pool, flush with the water, is the one place to jump at it from, and it takes the root
+  const R=ROOMS.b2,surf=R.g.findIndex(r=>/^#+~/.test(r)),wx=R.g[surf-1].indexOf('#',5),wy=(()=>{let y=surf-1;while(R.g[y-1][wx]==='#')y--;return y})(),st0=R.g[surf].indexOf('#',R.g[surf].indexOf('~')),st1=R.g[surf].indexOf('~',st0)-1;
+  const top=S=>S.room==='b2'&&S.p.ground&&S.p.x+PW>wx*T+2&&ft(S)<=wy*T+.1,onStone=S=>S.p.ground&&Math.abs(ft(S)-surf*T)<.5&&S.p.x+PW>st0*T+2&&S.p.x<(st1+1)*T-2;
+  ok(surf-wy>=3&&st1-st0===1&&[surf,surf+1,surf+2].every(y=>R.g[y].slice(st0,st1+1)==='##')&&R.g[surf-1].slice(st0,st1+1)==='..'&&R.g[surf][st0-1]==='~'&&R.g[surf][st1+1]==='~'&&R.g[surf][wx-1]==='~',
+    `b2: the stone pool (surface row ${surf}) ends at a wall ${surf-wy} tiles up (col ${wx}, top row ${wy}); a 2-wide stone flush with the water stands in it (cols ${st0}-${st1})`);
+  const p1=R.g[surf].indexOf('~'),s3=R.g.findIndex(r=>r.slice(wx).includes('~')),p3=R.g[s3].lastIndexOf('~');
+  ok(R.g[surf][p1-1]==='#'&&R.g[surf-1][p1-1]!=='#'&&R.g[s3][p3+1]==='#'&&R.g[s3-1][p3+1]!=='#','b2: the way in and the way on are banks flush with the water (a stroke climbs out)');
+  ROOMS.b2ns=parse({id:'b2ns',name:'b2 without its stone',biome:'flood',at:[4200,4000],grid:R.g.map((r,y)=>y>=surf&&y<=surf+2?r.slice(0,st0)+'~~'+r.slice(st1+1):r),ents:[]});
   for(const x of [15,18,21.5]){const l=leak(drop('b2ns',x*T,13*T,{root:1}),'r',top,{waits:[0,20]});ok(!l,`b2 without the stone: swimming at x ${x}, strokes + root never climb the wall${l?' LEAK '+JSON.stringify(l):''}`)}
-  for(const x of [11,12.4]){const l=leak(at('b2ns',x*T,14*T-PH,{root:1}),'r',top);ok(!l,`b2 without the stone: from the bank at x ${x} the low roof stops any jump at the wall${l?' LEAK '+JSON.stringify(l):''}`)}
-  { const S=drop('b2',15*T,13*T,{}),r=[];ok(Bot.go(S,r,'r',onStone,{max:600,any:false})&&Bot.go(S,r,'r',top,{max:300,any:false}),`b2: no items, from the water he strokes onto the stone and jumps up the wall (${(r.length/60).toFixed(1)} s)`)}
-  { const S=drop('b2',21.5*T,13*T,{}),r=[];ok(Bot.go(S,r,'l',onStone,{max:600,any:false})&&Bot.go(S,r,'r',top,{max:300,any:false}),`b2: no items, a jump that falls short lands in the slot by the wall; he strokes back onto the stone and tries again (${(r.length/60).toFixed(1)} s)`)}
+  { const l=leak(at('b2ns',(p1-1)*T-PW/2,surf*T-PH,{root:1}),'r',top);ok(!l,`b2 without the stone: from the way in no jump reaches the wall${l?' LEAK '+JSON.stringify(l):''}`)}
+  { const S=drop('b2',15*T,13*T,{root:1}),r=[];ok(Bot.go(S,r,'r',onStone,{max:600,any:false})&&Bot.go(S,r,'r',top,{max:300,any:false}),`b2: with the root, from the water he strokes onto the stone and jumps up the wall (${(r.length/60).toFixed(1)} s)`)}
+  { const S=drop('b2',21.5*T,13*T,{root:1}),r=[];ok(Bot.go(S,r,'l',onStone,{max:600,any:false})&&Bot.go(S,r,'r',top,{max:300,any:false}),`b2: with the root, a jump that falls short lands in the slot by the wall; he strokes back onto the stone and tries again (${(r.length/60).toFixed(1)} s)`)}
+  for(const x of [st0*T+.5,st0*T+T,(st1+1)*T-PW-.5,(st1+1)*T-T]){const l=leak(at('b2',x,surf*T-PH,{}),'r',top);ok(!l,`b2: no root, from the stone at x ${(x/T).toFixed(1)} the wall is out of reach (he turns back here until Rootway)${l?' LEAK '+JSON.stringify(l):''}`)}
 }
 { // b3: the fish's pool is crossed twice: east in its water (the current carries him to an island walled off from the way on), then back west on a tunnel floor right over it, then the roof east
   const R=ROOMS.b3,F0=playState('b3',1*T,144-PH).liq.flow,pool=[];for(let y=12;y<17;y++)for(let x=4;x<28;x++)pool.push(R.g[y][x]==='~'&&F0[y*R.w+x]>0);
@@ -406,9 +401,9 @@ const TIMES={};
   ok(f&&S.cp&&S.cp.room==='b4','walking in he lights the torch before the first pool');
   run(S,20,I());f.n=2;f.cd=0;f.m=0;f.x=S.p.x+PW-4;f.y=12*T+1;const ev=[];ev.push(...run(S,1,I()));
   let died=-1,rez=-1;for(let i=0;i<500;i++){const e=E.step(S,I(),[]);ev.push(...e);if(e.includes('die')&&died<0)died=i;if(e.includes('rez')){rez=i;break}}
-  ok(ev.includes('turn')&&ev.includes('hunt')&&ev.includes('lunge')&&died>=0,`the third knock turns it, it hunts him in the shallow pool and its chomp glitches him out (${(died/60).toFixed(1)} s)`);
+  ok(ev.includes('turn')&&ev.includes('hunt')&&ev.includes('lunge')&&died>=0,`the third knock turns it, it hunts him in the pool and its chomp glitches him out (${(died/60).toFixed(1)} s)`);
   ok(rez>=0&&S.room==='b4'&&ROOMS.b4.torches.some(t=>t.tx===S.cp.tx&&t.ty===S.cp.ty)&&!S.p.dead,`he is back at the b4 torch ${S.cp.tx},${S.cp.ty} in ${((rez-died)/60).toFixed(2)} s`);
-  ok(ROOMS.b4.spawns.filter(s=>s.k==='C').length===2&&ROOMS.b4.spawns.every(s=>ROOMS.b4.g[s.ty+1][s.tx]==='#'&&ROOMS.b4.g[s.ty][s.tx]==='~'),'b4: two clownfish, each in a pool one tile deep (he stands in it and bumps them on foot)');
+  ok(ROOMS.b4.spawns.filter(s=>s.k==='C').length===2&&ROOMS.b4.spawns.every(s=>ROOMS.b4.g[s.ty][s.tx]==='~'&&ROOMS.b4.g[s.ty].slice(s.left,s.right+1)==='~'.repeat(s.right-s.left+1)),'b4: two clownfish, each fenced inside the water of its own pool');
 }
 { // b5: the dash gate (Shallows' pit in small) and the crab on the far shelf
   const RT={root:1},shelf=S=>S.room==='b5'&&S.p.ground&&S.p.x+PW>31*T+2&&ft(S)<=8*T+.1&&ft(S)>=8*T-.5;
@@ -436,35 +431,40 @@ const TIMES={};
   const S=playState('b6',3*T-3,204-PH-6,{root:1});const ev=[];for(let i=0;i<90;i++)ev.push(...E.step(S,I(),[]));const c=S.ens.find(e=>e.k==='crab');
   ok(S.room==='b7'&&ev.includes('shell')&&c&&c.wrap>0&&ROOMS.b7.spawns.some(s=>s.k==='H'&&s.tease===1),'b7: dropping in from Tidefall, the hermit crab (tease:1) pulls into its shell once');
   let shut=true;for(let i=0;i<300;i++){E.step(S,I(),[]);if(S.gate>=.5)shut=false}ok(shut,'...the gate stays shut while it sits in its shell (no board: no weight on the plate)');
-  const past=S=>S.room==='f1'||(S.room==='b7'&&S.p.x>30*T+2&&ft(S)<=4*T+.1),fail=S=>S.room!=='b7'||ft(S)>5*T;
-  for(const x of [16,19,22,24,27,29]){const l=leak(at('b7',x*T,48-PH,{root:1}),'r',past,{waits:[0,60,150],fail});ok(!l,`b7: no board, from x ${x} on the top lane he never gets past the gate${l?' LEAK '+JSON.stringify(l):''}`)}
+  const past=S=>S.room==='f1'||(S.room==='b7'&&S.p.x+PW>GATE7*T+2&&ft(S)<=LANE7.row*T+.1);
+  for(const x of [16,19,22,24,27,29,LANE7.x1-1]){const l=leak(at('b7',x*T,LANE7.row*T-PH,{root:1}),'r',past,{waits:[0,60,150]});ok(!l,`b7: no board, from x ${x} on the top lane he never gets past the gate${l?' LEAK '+JSON.stringify(l):''}`)}
   ok(Object.values(playState('b7',19*T,48-PH).liq.flow).every(v=>v<0),'b7: the undertow flows west, against him');
   { // the slab hangs low over the undertow (rows 8-9 rock over cols 12-27, two tiles of air above the water): no jump carries him out over it
     let far=0;for(const sx of [6,7,8,8.5])for(const r of [0,...R20.map(i=>i+1)])for(const j of [1,2,4,6]){const S=at('b7',sx*T,(sx<8?9:12)*T-PH,{root:1});
       for(let i=1;i<400;i++){E.step(S,I({r:1,j:1,jp:i===j||i===j+r}),[]);if(S.liq.wet||ft(S)>12*T+2){far=Math.max(far,S.p.x/T);break}}}
     ok(far<11.5&&[8,9].every(y=>ROOMS.b7.g[y].slice(12,28)==='#'.repeat(16))&&[10,11].every(y=>ROOMS.b7.g[y].slice(12,28)==='.'.repeat(16)),`b7: the slab hangs two tiles over the undertow from col 12 to 27, so jump + root from the pit's ledge or bank never get him further out than col ${far.toFixed(1)} before he is in the water`);
-    const S=playState('b6',3*T-3,204-PH-6,{root:1});run(S,3,I());const rec=[],st=snapshot(S);const won=Bot.go(S,rec,'',S=>S.room==='b7',{ks:[-1],max:600})&&ROUTE.b7(S,rec);
+    /* the loop under the lane is no trap: from the pit, root only, he swims east against the current and climbs back up to the lane, west of the gate */
+    const S=at('b7',8.5*T,12*T-PH,{root:1}),rec=[],st=snapshot(S);const won=Bot.walk(S,rec,'r',S=>S.liq.wet,200)&&Bot.go(S,rec,'r',S=>S.p.x>=32*T&&ft(S)<=12*T+.1,{max:1500,any:false})&&
+      Bot.go(S,rec,'r',S=>ft(S)<=9*T+.1,{any:false,hs:[9999,10,20,30]})&&Bot.go(S,rec,'r',S=>ft(S)<=5*T+.1,{any:false,hs:[9999,10,20,30]})&&Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=LANE7.row*T+.1&&S.p.x<=LANE7.x1*T,{any:false,hs:[9999,10,20,30]});
     restore(S,st);let wet=0,x0=99,x1=0;for(const c of rec){E.step(S,dec(c),[]);if(S.room==='b7'&&S.liq.wet){wet++;x0=Math.min(x0,S.p.x/T);x1=Math.max(x1,S.p.x/T)}}
-    ok(won&&wet>=150&&x0<11&&x1>30,`b7: the root bot swims the undertow from col ${x0.toFixed(1)} to ${x1.toFixed(1)} (${wet} frames in the water)`)}
+    ok(won&&wet>=150&&x0<11&&x1>30,`b7: root only, he swims the undertow from col ${x0.toFixed(1)} to ${x1.toFixed(1)} (${wet} frames in the water) and climbs back up to the lane`)}
 }
-{ // the whole slice by script: hub, the seven pre-board rooms (sitting on both seats), Shallows and its board, Hermit Cove
+{ // room1, off Undertow: a miss at the board's pillar is a swim, not a trap. From every floor and pool of it, with the root and no board, back east to Undertow
+  const R=ROOMS.room1,b=R.items.find(i=>i.id==='board'),spots=RD.floors('room1').filter(f=>f.x1-f.x0>=1).map(f=>[f.x0*T+1,f.row*T-PH,`the floor at ${f.x0},${f.row}`]);
+  R.g.forEach((row,y)=>{for(const m of row.matchAll(/~+/g))if(!'~'.includes(R.g[y-1][m.index]))spots.push([(m.index+m[0].length/2)*T-PW/2,(y-1)*T,`the pool at ${m.index},${y}`])});
+  const bad=[];for(const [x,y,n] of spots){const S=drop('room1',x,y,{root:1});if(!Bot.go(S,[],'r',S=>S.room==='b7',{max:1500})&&!(Bot.go(S,[],'l',S=>S.items.board===1,{max:900})&&Bot.go(S,[],'r',S=>S.room==='b7',{max:1500})))bad.push(n)}
+  ok(spots.length>=6&&!bad.length,`room1: from each of its ${spots.length} floors and pools, root only, he gets back to Undertow${bad.length?': NOT from '+bad.join(', '):''}`);
+  const S=playState('b7',PW,RD.floorUnder('b7',1,5)*T-PH,{root:1}),r=[];run(S,3,I());ok(!!b&&Bot.go(S,r,'l',S=>S.items.board===1)&&Bot.go(S,r,'r',S=>S.room==='b7'),`room1: from Undertow's west door he takes the board (${b.tx},${b.ty}) and is back (${(r.length/60).toFixed(1)} s)`);
+}
+{ // the whole slice by script: hub, the seven pre-board rooms (sitting on both seats) with the board from room1, Shallows, Hermit Cove
   const S=playState('hub',36*T,192-PH,{root:1});run(S,3,I());const rec=[],start=snapshot(S),enter={};
   let won=Bot.go(S,rec,'r',S=>S.room==='b1');enter.b1=rec.length;
   for(const id of PRE){if(!won)break;won=stage(id,()=>ROUTE[id](S,rec,true));enter[id==='b7'?'f1':PRE[PRE.indexOf(id)+1]]=rec.length}
   won=won&&f1Run(S,rec)&&f2Run(S,rec);
-  ok(won,`whole Flood by script: hub to b7 with the root only, then the board in f1 and Hermit Cove (${(rec.length/60).toFixed(1)} s of bot play)`);
-  restore(S,start);let died=0,firstBoard=-1;const seen=[];for(let i=0;i<rec.length;i++){const ev=E.step(S,dec(rec[i]),[]);if(ev.includes('die'))died++;if(S.items.board&&firstBoard<0)firstBoard=i;if(seen[seen.length-1]!==S.room)seen.push(S.room)}
-  ok(won&&!died&&S.room==='f2'&&S.cp.tx===54&&firstBoard>=enter.f1,`replayed exactly: no deaths, rooms ${seen.join(' > ')}, the board first in hand in f1`);
+  ok(won,`whole Flood by script: hub to b7 with the root only, the board from room1, Shallows and Hermit Cove (${(rec.length/60).toFixed(1)} s of bot play)`);
+  restore(S,start);let died=0,boardIn='';const seen=[];for(let i=0;i<rec.length;i++){const ev=E.step(S,dec(rec[i]),[]);if(ev.includes('die'))died++;if(S.items.board&&!boardIn)boardIn=S.room;if(seen[seen.length-1]!==S.room)seen.push(S.room)}
+  ok(won&&!died&&S.room==='f2'&&S.cp.tx===54&&boardIn==='room1',`replayed exactly: no deaths, rooms ${seen.join(' > ')}, the board first in hand in ${boardIn}`);
   const secs=PRE.map(id=>[id,(enter[id==='b7'?'f1':PRE[PRE.indexOf(id)+1]]-enter[id])/60]);
   console.log('    bot crossing times (s, the perch sit of '+((PERCH.wait+PERCH.drift)/60).toFixed(1)+' s included in b1 and b5): '+secs.map(([id,s])=>`${id} ${s.toFixed(1)}`).join(', ')+`; b1-b7 total ${secs.reduce((a,[,s])=>a+s,0).toFixed(1)} s`);
 }
 { // the way home (f2 is a dead end east for now): from Shallows back to the hub with the root and the board
-  const S=playState('f1',3*T,192-PH,{root:1,board:1});run(S,3,I());const rec=[];
-  const won=Bot.go(S,rec,'l',S=>S.room==='b7')&&Bot.go(S,rec,'l',S=>ft(S)>=12*T-.1&&S.p.ground,{ks:[-1],any:false})&&Bot.go(S,rec,'l',S=>S.p.ground&&S.p.x<10*T&&ft(S)<=12*T+.1,{any:false})&&
-    Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=9*T+.1,{any:false,max:200})&&Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=6*T+.1,{any:false,max:200})&&Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=4*T+.1&&S.p.x>=14*T,{any:false,max:200})&&
-    Bot.go(S,rec,'r',S=>S.p.x>=18*T+3,{ks:[-1],max:200})&&Bot.go(S,rec,'r',S=>S.room==='b6'&&S.p.ground,{ks:[0],rs:Array.from({length:30},(_,i)=>i+1),hs:[1,4,8,12,16,9999],max:150,any:false})&&
-    Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=13*T+.1,{any:false,max:200})&&Bot.go(S,rec,'r',S=>S.p.ground&&S.p.x>=19*T&&ft(S)<=14*T+.1,{any:false})&&Bot.go(S,rec,'r',S=>S.p.ground&&ft(S)<=11*T+.1,{any:false,max:200})&&
-    Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=7*T+.1,{any:false,max:200})&&Bot.go(S,rec,'l',S=>S.p.ground&&ft(S)<=4*T+.1,{any:false,max:200})&&['b5','b4','b3','b2','b1','hub'].every(n=>Bot.go(S,rec,'l',S=>S.room===n,{max:1800}));
+  const S=playState('f1',3*T,192-PH,{root:1,board:1});S.latch.b7=1;run(S,3,I());const rec=[];   /* he came through Undertow's gate, so it is latched open */
+  const won=wayHome(S,rec);
   ok(won&&S.room==='hub',`the way home: from Shallows back through Undertow, up Tidefall and west along the top to the hub (${(rec.length/60).toFixed(1)} s)`);
 }
 

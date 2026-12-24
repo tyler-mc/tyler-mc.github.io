@@ -33,6 +33,13 @@ const booted = p => p.waitForFunction(() => window.__osBoot && document.querySel
 const front = p => p.evaluate(() => [...document.querySelectorAll('.win')].filter(w => !w.hidden)
   .sort((a, b) => b.style.zIndex - a.style.zIndex)[0]?.id);
 async function land(p, url) { await p.goto(BASE + url); await booted(p); await p.waitForTimeout(900); }
+/* unlock the game and open it (from a ?qa page, booting one if this page has not) */
+async function play(p) {
+  if (!p.url().includes('?qa')) await land(p, '/?qa');
+  await p.evaluate(() => { __b.wake(); __b.suckMs = 50; __b.openGame(); });
+  await p.waitForFunction(() => window.__game, null, {timeout: 30000});
+  await p.waitForTimeout(500);
+}
 
 const TESTS = {
   async 'the desktop opens on Read Me'(p) {
@@ -86,6 +93,82 @@ const TESTS = {
     expect(await p.evaluate(() => window.__plays.length) === 0, 'a clip below the fold started');
     await p.evaluate(() => document.querySelector('#w-flourish video[data-auto]').scrollIntoView({block: 'center'}));
     await p.waitForFunction(() => window.__plays.length > 0, null, {timeout: 5000});
+  },
+  async 'a game file that fails to load gives the site back'(p) {
+    await p.route(/\/game\/liquid\.js/, route => route.abort());
+    await land(p, '/?qa');
+    await p.evaluate(() => { __b.wake(); __b.suckMs = 50; __b.openGame(); });
+    await p.waitForSelector('#alertw:not([hidden])', {timeout: 15000});
+    expect(await p.evaluate(() => !document.querySelector('.gdk')), 'the desktop is still blacked out');
+    expect(await p.evaluate(() => !document.querySelector('#buddy').hidden), 'the mascot was taken and not given back');
+  },
+  async 'a save from before a map edit does not trap him'(p) {
+    /* a torch position that once existed in Ashfall and is now over lava */
+    await p.addInitScript(() => { if (sessionStorage.seeded) return; sessionStorage.seeded = 1; localStorage.tos_wake = 'on';
+      localStorage.tos_game = JSON.stringify({v: 6, lit: 1, items: {}, pieces: [0, 0, 0, 0], placed: [0, 0, 0, 0], torches: {}, latch: {}, seen: {}, cp: {room: 'm2', tx: 25, ty: 9}}); });
+    await play(p);
+    await p.waitForTimeout(3000);
+    const s = await p.evaluate(() => { const s = __game.state(); return {cp: s.cp, dead: s.p.dead}; });
+    expect(!(s.cp.room === 'm2' && s.cp.tx === 25) && !s.dead, 'respawn point ' + JSON.stringify(s));
+  },
+  async 'the game waits while you look away'(p) {
+    await land(p, '/?qa');
+    await play(p);
+    await p.evaluate(() => __game.warp('hub'));   /* lit: until the torch, the dark covers the menu bar */
+    await p.waitForSelector('.gdk', {state: 'detached'});
+    const t = () => p.evaluate(() => __game.state().t);
+    const moves = async () => { const a = await t(); await p.waitForTimeout(600); return await t() - a; };
+    expect(await moves() > 20, 'not running while in front');
+    await p.evaluate(() => __b.openWin('about'));
+    await p.waitForTimeout(200);
+    expect(await moves() === 0, 'ran on behind another window');
+    await p.evaluate(() => __b.openWin('game'));
+    await p.waitForTimeout(600);
+    expect(await moves() > 20, 'did not resume');
+    await p.click('#mbar [data-menu="wakeup"]');
+    await p.waitForTimeout(200);
+    expect(await moves() === 0, 'ran on with its menu open');
+  },
+  async 'Escape closes a menu without pausing the game'(p) {
+    await land(p, '/?qa');
+    await play(p);
+    await p.evaluate(() => __game.warp('hub'));
+    await p.waitForSelector('.gdk', {state: 'detached'});
+    const moves = async () => { const a = await p.evaluate(() => __game.state().t); await p.waitForTimeout(600); return await p.evaluate(() => __game.state().t) - a; };
+    await p.click('#mbar [data-menu="wakeup"]');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(500);
+    expect(await moves() > 20, 'left paused after Escape closed the menu');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    expect(await moves() === 0, 'Escape with nothing open does not pause');
+  },
+  async 'Start Over from full screen leaves the night visible'(p) {
+    await land(p, '/?qa');
+    await play(p);
+    await p.evaluate(() => __game.warp('hub'));
+    await p.waitForSelector('.gdk', {state: 'detached'});
+    await p.click('#mbar [data-menu="wakeup"]');
+    await p.getByText('Full Screen', {exact: true}).click();
+    await p.waitForSelector('#w-game.gfs');
+    await p.click('#mbar [data-menu="wakeup"]');
+    await p.getByText('Options…').click();
+    await p.click('#w-wkopts [data-again]');
+    await p.click('#w-wkopts [data-again]');
+    await p.waitForSelector('.gdk');
+    await p.waitForTimeout(500);
+    expect(await p.evaluate(() => { const r = document.querySelector('#w-game canvas').getBoundingClientRect();
+      return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#w-game'); }), 'the dark is drawn over the game');
+  },
+  async 'Start Over erases the save and begins again'(p) {
+    await land(p, '/?qa');
+    await play(p);
+    await p.evaluate(() => __game.warp('hub'));
+    await p.click('#mbar [data-menu="wakeup"]');
+    await p.getByText('Options…').click();
+    await p.click('#w-wkopts [data-again]');
+    await p.click('#w-wkopts [data-again]');
+    await p.waitForFunction(() => window.__game && __game.state().mode === 'intro' && !__game.state().lit, null, {timeout: 15000});
   },
   async 'Wake Up can be finished'(p) {
     await land(p, '/?qa#pistol-whip');

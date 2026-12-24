@@ -85,13 +85,24 @@ export function enterRoom(S,id,pos){
   p.on=-1;camera(S,R,1);
 }
 const hubTorch=()=>{const t=ROOMS.hub.torches[0];return {room:'hub',tx:t.tx,ty:t.ty}};
+/* a saved torch may have moved or gone since it was saved (a map edit): take the nearest torch that is in that room now,
+   else the hub's. Never respawn on bare coordinates: that can be lava or rock */
+export function validCp(cp){
+  const R=cp&&ROOMS[cp.room];if(!R||!R.torches.length)return hubTorch();
+  let best=R.torches[0],bd=Infinity;
+  for(const t of R.torches){const d=Math.abs(t.tx-cp.tx)+Math.abs(t.ty-cp.ty);if(d<bd){bd=d;best=t}}
+  return {room:cp.room,tx:best.tx,ty:best.ty};
+}
+/* dying this soon after standing up, this many times running, is a trap and not a hard jump: go back to the hub */
+const TRAP={soon:120,times:5};
 function respawn(S,ev){
-  const cp=S.cp||hubTorch(),R=ROOMS[cp.room],p=S.p;
+  if(S.quick>=TRAP.times){S.quick=0;S.cp=hubTorch();S.chase=null;ev.push('cp')}
+  const cp=S.cp=validCp(S.cp),R=ROOMS[cp.room],p=S.p;S.rezAt=S.t;
   resetChase(S);   /* a running chase restarts a fair gap behind this torch (game/chases.js); before spot(), or a sweep front still above the torch deletes the rows it is looking for */
   enterRoom(S,cp.room,spot(S,R,cp.tx,cp.ty));
   p.dead=0;p.rez=12;p.inv=45;p.ground=0;p.coy=0;p.buf=0;p.carry=0;p.demo=0;p.jq=0;p.dt=0;p.surf=0;p.bo=0;p.mo=0;p.db=0;p.bd=0;p.sj=0;p.burn=0;p.cl=0;p.cv=0;p.vc=0;p.wj=0;ev.push('rez');   /* no dash, surf, burn, cling or board demo carries over */
 }
-function die(S,ev,src){const p=S.p;if(p.dead||p.inv)return;p.dead=18;if(S.feed){S.feed.head=null;S.feed.eat=null}   /* a death takes the leaf or flower he grew (game/feed.js) */p.gl=18;p.vx=0;p.vy=0;S.flash=src;ev.push('die');
+function die(S,ev,src){const p=S.p;if(p.dead||p.inv)return;p.dead=18;S.quick=S.rezAt&&S.t-S.rezAt<TRAP.soon?S.quick+1:0;S.say=null;if(S.feed){S.feed.head=null;S.feed.eat=null}   /* a death takes the leaf or flower he grew (game/feed.js) */p.gl=18;p.vx=0;p.vy=0;S.flash=src;ev.push('die');
   undoClear(S);undoDemoEnd(S);S.echo={on:0,log:[],i:0}}   /* no rewind across a death; the Echo sleeps */
 /* the camera follows him; sitting on a perch it drifts slowly (4% a frame) toward the perch's look, PERCH.drift frames in.
    Vertically it aims at c.gy, his ground height, not at him (C1, C2). c.gt counts frames on the ground. */
@@ -105,7 +116,7 @@ function camera(S,R,snap){
     c.gy=wet||p.y>c.gy?p.y:Math.min(c.gy,p.y+44);c.gt=p.ground?Math.min(c.gt+1,7):0;
     if(c.gt>6)c.gy=Math.abs(p.y-c.gy)<.5?p.y:c.gy+(p.y-c.gy)*.06}   /* 6 frames on the ground, then ease 6% a frame to him */
   const lead=FEEL.LEAD?clamp(p.vx*8,-16,16):p.face*12,
-    tx=clamp(p.x+PW/2-VW/2+lead+(q?q.lookx*T*k:0),0,R.w*T-VW),ty=clamp(c.gy+PH/2-VH/2-8+(q?q.looky*T*k:0),0,R.h*T-VH),e=q?.04:.12;
+    tx=clamp(p.x+PW/2-VW/2+lead+(q?q.lookx*T*k:0),0,R.w*T-VW),ty=clamp(c.gy+PH/2-VH/2-8+(q?q.looky*T*k:0),Math.min(0,Math.max(-32,p.y-20)),R.h*T-VH),e=q?.04:.12;
   if(snap){c.x=tx;c.y=ty}else{c.x+=(tx-c.x)*e;c.y+=(ty-c.y)*e}
 }
 /* the perch: stand still on a seat for PERCH.wait frames and he sits (S.sit counts the frames sitting); any input, a
@@ -119,14 +130,16 @@ function perch(S,R,inp,ev){
 const say=(S,text,t)=>{S.say={text,t,n:0}};
 
 /* ---------- the world step ---------- */
-function intro(S,R,ev){
+function intro(S,R,ev,inp){
   const I=S.intro,p=S.p;I.t++;
   if(I.t<40){p.hide=1;return}
-  if(I.t===40){p.hide=0;p.mac=1;p.x=VW/2-PW/2;p.y=VH/2-PH/2;p.vy=0;ev.push('fall')}
+  if(I.t===40){p.hide=0;p.mac=1;p.x=R.start.tx*T+T/2-PW/2;p.y=VH/2-PH/2;p.vy=0;camera(S,R,1);ev.push('fall')}
   if(I.land<0){p.vy=Math.min(4.6,p.vy+.26);if(move(S,R,p,0,p.vy).hy>0){I.land=I.t;p.vy=0;p.land=10;p.ground=1;S.cam.sh=2;ev.push('thud')}return}
   const k=I.t-I.land;
   if(p.land>0)p.land--;
   if(p.gl>0)p.gl--;
+  /* seen it, or in a hurry: once he has landed, a press wakes him now */
+  if(k>20&&inp&&(inp.l||inp.r||inp.jp)){p.mac=0;p.gl=0;S.say=null;S.mode='dark';S.match=0;ev.push('match');return}
   if(k===50){p.gl=36;ev.push('glitch')}
   if(k===68)p.mac=0;
   if(k===110)say(S,"I'm baa...",100);
@@ -166,7 +179,7 @@ function touch(S,R,ev){
     undoFill(S);   /* a torch fills the Undo meter at once */
     if(!S.cp||S.cp.room!==R.id||S.cp.tx!==t.tx||S.cp.ty!==t.ty){S.cp={room:R.id,tx:t.tx,ty:t.ty};ev.push('cp')}
   }
-  for(const it of R.items)if(!S.items[it.id]&&ov(p,trect(it.tx,it.ty))&&!(it.id==='forged'&&!S.items.board)){S.items[it.id]=1;if(it.id==='root'){p.root=1;p.demo=1}else if(it.id==='undo'){undoFill(S);S.undo.demo=1;S.undo.dp=0}else{p.dc=1;if(it.id==='board'||it.id==='forged')p.bd=1}ev.push('item')}   /* each shows its move (demo(), board.js boardDemo, undo.js undoDemo); the forged board waits for the board */
+  for(const it of R.items)if(!S.items[it.id]&&ov(p,trect(it.tx,it.ty))&&!(it.id==='forged'&&!S.items.board)){S.items[it.id]=1;if(it.id==='root'){p.root=1;p.demo=1}else if(it.id==='undo'){undoFill(S);S.undo.demo=1;S.undo.dp=0;p.dt=p.mo=p.vx=0;S.vines=[]}else{p.dc=1;if(it.id==='board'||it.id==='forged')p.bd=1}ev.push('item')}   /* each shows its move (demo(), board.js boardDemo, undo.js undoDemo); the forged board waits for the board */
   /* a fragment on its pedestal (it rests above the tile): walking into it lifts it, and its biome's chase wakes */
   for(const f of R.pedestals){const k=PIECES.indexOf(f.piece);if(k<0||S.pieces[k]||!ov(p,pedRect(f)))continue;
     S.pieces[k]=1;S.cam.sh=3;ev.push('piece');if(CHASES[f.piece]&&!(S.chase&&S.chase.on))startChase(S,f.piece,ev)}
@@ -181,7 +194,7 @@ function touch(S,R,ev){
     if((g0<.5)!==(S.gate<.5))ev.push(S.gate<.5?'gateShut':'gateOpen');
     if(S.gate>=.5&&!L[R.id]&&R.gates.some(g=>cx>=g.tx*T&&cx<g.tx*T+T&&ov(p,trect(g.tx,g.ty)))){L[R.id]=1;ev.push('latch')}
   }
-  if(p.inv)return;
+  if(p.inv||(S.undo&&S.undo.demo))return;   /* no touch hurts him while the Undo item shows its move: he has no control */
   const hb=ins(p,3);
   S.ens.forEach((e,i)=>{if(!e.soft&&!e.wrap&&!e.grace&&!e.lf&&ov(hb,ins(e,1)))die(S,ev,i)});   /* Flood's soft ones: floodTouch */
   if(p.dead)return;
@@ -244,7 +257,7 @@ export function step(S,inp,ev=[]){
   if(S.drillNow&&S.drillNow.length)S.drillNow=[];   /* a drill's tiles show for the one step it lands (game/claws.js) */
   if(S.say){S.say.n++;if(--S.say.t<=0)S.say=null}
   if(S.cam.sh>0)S.cam.sh=Math.max(0,S.cam.sh-.25);
-  if(S.mode==='intro'){intro(S,R,ev);return ev}
+  if(S.mode==='intro'){intro(S,R,ev,inp);return ev}
   if(S.hit>0){S.hit--;if(inp.jp)p.jq=1;if(inp.bp)p.db=DBUF;return ev}   /* hit-stop: a jump (or dash) pressed now still counts after it */
   if(S.match<1)S.match=Math.min(1,S.match+1/30);
   if(S.lit&&S.litT<60)S.litT++;
@@ -377,7 +390,7 @@ export function fxLevels(S){
    runs the ending from there (os.js: finishGame). The game never fires onEvent('done') itself. */
 export function mount(el,opts={}){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const DEV=opts.dev??(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)||/[?&]qa\b/.test(location.search));
+  const DEV=opts.dev??/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   if(!document.getElementById('tg-css')){const s=document.createElement('style');s.id='tg-css';s.textContent=CSS;document.head.appendChild(s)}
   const root=document.createElement('div');root.className='tg';root.tabIndex=0;root.setAttribute('aria-label','Wake Up (game)');
   root.innerHTML=`<div class="tg-view"><canvas width="${VW}" height="${VH}"></canvas><div class="tg-bub"><span class="bg"></span><span class="bt"></span></div><button class="tg-mute" type="button"></button></div>
@@ -398,8 +411,7 @@ export function mount(el,opts={}){
   S.assist=assist;
   const d=load();
   if(d&&d.lit){
-    resume(S,d);if(!S.cp)S.cp=hubTorch();
-    const R=ROOMS[S.cp.room]?ROOMS[S.cp.room]:ROOMS.hub;if(R.id!==S.cp.room)S.cp=hubTorch();
+    resume(S,d);S.cp=validCp(S.cp);
     enterRoom(S,S.cp.room,spot(S,ROOMS[S.cp.room],S.cp.tx,S.cp.ty));S.p.mac=0;S.p.hide=0;
     if(S.chase&&!CHASES[S.chase.id])S.chase=null;resetChase(S);   /* a chase saved mid-run starts again behind his torch */
     queueMicrotask(()=>{opts.onTorch&&opts.onTorch({restored:true});if(S.door&&opts.onDone)opts.onDone({restored:true})});
@@ -409,12 +421,14 @@ export function mount(el,opts={}){
   const K={l:0,r:0,u:0,d:0,j:0,b:0,z:0},B={l:0,r:0,j:0,b:0,z:0};let jq=0,bq=0,zq=0,drag=null,touchUI=matchMedia('(pointer:coarse)').matches||/[?&]touch\b/.test(location.search);
   const active=()=>!opts.isActive||opts.isActive();
   const gesture=()=>au.unlock();
-  const kd=e=>{const k=keyOf(e.code);if(!k||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!active())return;e.preventDefault();gesture();if(k==='j'&&!K.j&&!e.repeat)jq=1;if(k==='u'&&!K.u&&!e.repeat)jq=1;if(k==='b'&&!K.b&&!e.repeat)bq=1;if(k==='z'&&!K.z&&!e.repeat)zq=1;K[k]=1};
+  const kd=e=>{if(e.key==='Meta'){clearKeys();return}   /* macOS sends no keyup for a key let go while Command is down */
+    if((e.code==='KeyP'||e.code==='Escape'&&!fill&&!e.defaultPrevented)&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&opts.autoPause&&active()){e.preventDefault();held=!held;return}
+    const k=keyOf(e.code);if(k&&active())held=false;if(!k||e.metaKey||e.ctrlKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!active())return;e.preventDefault();gesture();if(k==='j'&&!K.j&&!e.repeat)jq=1;if(k==='u'&&!K.u&&!e.repeat)jq=1;if(k==='b'&&!K.b&&!e.repeat)bq=1;if(k==='z'&&!K.z&&!e.repeat)zq=1;K[k]=1};
   const ku=e=>{const k=keyOf(e.code);if(k)K[k]=0};
   const clearKeys=()=>{for(const k in K)K[k]=0;for(const k in B)B[k]=0;drag=null;ptr.clear();paintBand()};
   /* opts.keyTarget (the OS passes window) lets keys reach the game wherever focus sits; opts.isActive then decides */
-  const kt=opts.keyTarget||root;kt.addEventListener('keydown',kd);kt.addEventListener('keyup',ku);root.addEventListener('blur',clearKeys);
-  root.addEventListener('pointerdown',e=>{root.focus({preventScroll:true});gesture();if(e.pointerType==='touch'&&!touchUI){touchUI=true;fit()}});
+  const kt=opts.keyTarget||root;kt.addEventListener('keydown',kd);kt.addEventListener('keyup',ku);root.addEventListener('blur',clearKeys);addEventListener('blur',clearKeys);
+  root.addEventListener('pointerdown',e=>{held=false;root.focus({preventScroll:true});gesture();if(e.pointerType==='touch'&&!touchUI){touchUI=true;fit()}});
   /* a touch only counts as a gesture for audio on its way up (iOS/Android), so unlock there too */
   for(const t of ['pointerup','touchend','click'])root.addEventListener(t,gesture);
   /* dark phase: pick the mascot up and drop him. A mouse must grab him; a finger anywhere on the black pulls him to it */
@@ -463,6 +477,12 @@ export function mount(el,opts={}){
   const newSeg=()=>({deaths:0,byRoom:{},rooms:0,ticks:0});
   let seg=newSeg(),chaseId='';
   let raf=0,last=0,acc=0,userPaused=false,hidden=document.hidden,lastBub='',bHid=null,bDem=false,zHid=null,zDem=false;
+  /* pause (hosted in the OS, opts.autoPause): another window, a menu or another app in front, or P / Esc. still: paused and
+     drawn; readyAt: the beat before the world moves again, longer when something is chasing him */
+  let held=false,still=false,beat=false,readyAt=0;
+  const idle=()=>held||!!opts.autoPause&&(!active()||!document.hasFocus());
+  const veil=()=>{const g=cv.getContext('2d');g.save();g.fillStyle='rgba(8,8,14,.55)';g.fillRect(0,0,VW,VH);
+    g.fillStyle='#f4efe6';g.fillRect(VW/2-9,VH/2-12,6,24);g.fillRect(VW/2+3,VH/2-12,6,24);g.restore()};
   function tick(){
     const inp={l:K.l||B.l,r:K.r||B.r,u:K.u,d:K.d,j:K.j||K.u||B.j,jp:jq,b:K.b||B.b,bp:bq,z:K.z||B.z,zp:zq,drag:drag&&{x:drag.x,y:drag.y,cap:drag.cap},any:0};
     inp.any=inp.l||inp.r||inp.u||inp.d||inp.j||jq||inp.b||bq||inp.z||zq;jq=0;bq=0;zq=0;
@@ -496,7 +516,7 @@ export function mount(el,opts={}){
   }
   function sound(){
     const R=ROOMS[S.room];
-    au.amb(S.mode==='intro'||!S.lit?null:R.biome==='hub'?'cave':R.biome==='flood'?'tide':R.biome==='crystals'?'glass':'moss');
+    au.amb(S.mode==='intro'||!S.lit?null:R.biome==='hub'?'cave':R.biome==='flood'?'tide':R.biome==='crystals'?'glass':R.biome==='molten'?'ember':'moss');
     au.hush(S.sit?clamp((S.sit-20)/PERCH.hush,0,1):0);   /* sitting on a perch: a soft pad of open fifths swells in */
     let v=0;const p=S.p,cx=p.x+PW/2,cy=p.y+PH/2;
     for(const t of R.torches){const lit=S.torches[R.id+':'+t.tx+','+t.ty],dd=Math.hypot(t.tx*T+6-cx,t.ty*T+6-cy);
@@ -519,8 +539,14 @@ export function mount(el,opts={}){
   function frame(now){
     raf=requestAnimationFrame(frame);
     if(userPaused||hidden){last=0;return}
-    if(!last)last=now;
-    acc+=Math.min(100,now-last);last=now;
+    if(idle()){if(!still){still=true;clearKeys();au.suspend();rend.draw(S,ROOMS[S.room]);veil()}last=0;return}
+    if(still||beat){still=beat=false;readyAt=now+(S.chase&&S.chase.on?1000:300);au.resume();rend.draw(S,ROOMS[S.room])}
+    if(now<readyAt){last=0;return}
+    /* a 60 Hz frame is 16.6 or 16.7 ms, either side of one step: count it as exactly one, and start half a step in,
+       or he stands still on one frame and moves double on the next */
+    if(!last){last=now;acc=STEP/2}
+    let dt=now-last;last=now;if(Math.abs(dt-STEP)<1.5)dt=STEP;
+    acc+=Math.min(100,dt);
     let n=0;while(acc>=STEP&&n<5){tick();acc-=STEP;n++}
     if(n>=5)acc=0;
     rend.draw(S,ROOMS[S.room]);
@@ -534,7 +560,7 @@ export function mount(el,opts={}){
     bubble();sound();hooks();
   }
   raf=requestAnimationFrame(frame);
-  const onVis=()=>{hidden=document.hidden;if(hidden){clearKeys();au.suspend()}else if(!userPaused){last=0;acc=0;au.resume()}};
+  const onVis=()=>{hidden=document.hidden;if(hidden){clearKeys();au.suspend()}else if(!userPaused&&!still){last=0;beat=true;if(!held)au.resume()}};
   document.addEventListener('visibilitychange',onVis);
   root.focus({preventScroll:true});
 
@@ -571,8 +597,8 @@ export function mount(el,opts={}){
 
   return {
     pause(){userPaused=true;clearKeys();au.suspend()},
-    resume(){if(!userPaused)return;userPaused=false;last=0;acc=0;if(!hidden)au.resume();root.focus({preventScroll:true})},
-    destroy(){cancelAnimationFrame(raf);ro.disconnect();kt.removeEventListener('keydown',kd);kt.removeEventListener('keyup',ku);document.removeEventListener('visibilitychange',onVis);au.destroy();root.remove();if(window.__game===api)delete window.__game},
+    resume(){if(!userPaused)return;userPaused=false;still=false;beat=true;last=0;if(!hidden&&!held)au.resume();root.focus({preventScroll:true})},
+    destroy(){cancelAnimationFrame(raf);ro.disconnect();kt.removeEventListener('keydown',kd);kt.removeEventListener('keyup',ku);removeEventListener('blur',clearKeys);document.removeEventListener('visibilitychange',onVis);au.destroy();root.remove();if(window.__game===api)delete window.__game},
     getState:()=>snapshot(S),
     /* analytics: the segment since the last call (then it starts over) plus where he stands overall. hot is the room with the
        most deaths in the segment. rooms counts rooms entered for the first time (the 'room' event); seen is every room ever */

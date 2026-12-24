@@ -273,9 +273,12 @@ console.log('determinism, snapshots, saves');
 console.log('the other chases are untouched');
 { ok(CHASES.roots&&!CHASES.roots.kind&&CHASES.flood&&!CHASES.flood.kind&&CHASES.flood.tide,'roots and flood keep their entries (no kind)');
   ok(ORIG.kind==='geyser'&&ORIG.path.length>=2&&Number.isFinite(ORIG.from),`CHASES.molten (placeholder until the rooms exist): from ${ORIG.from}, ${ORIG.path.map(p=>p.join('@')).join(' -> ')}`);
-  ok(NEXT.every(n=>ROOMS[n.room]),'NEXT names only real rooms (the Molten entries name m3, m6, m11)');
+  ok(NEXT.every(n=>ROOMS[n.room]),'NEXT names only real rooms');
   const src=readFileSync(new URL('../game/rooms/index.js',import.meta.url),'utf8');
-  ok(/need:'item:forged',room:'m3'/.test(src)&&/need:'item:claws',room:'m6'/.test(src)&&/need:'piece:molten',room:'m11'/.test(src)&&src.indexOf("need:'item:forged'")>src.indexOf("need:'piece:flood'"),'the Molten goals follow Flood\'s in the table (forged, claws, piece)');
+  /* each goal points at the room that really holds the thing */
+  const holds=n=>{const [k,id]=n.need.split(':'),R=ROOMS[n.room];return (k==='item'?R.items:R.pedestals).some(o=>(k==='item'?o.id:o.piece)===id&&o.tx===n.tile[0]&&o.ty===n.tile[1])};
+  const at=q=>NEXT.findIndex(n=>n.need===q),M=['item:forged','item:claws','piece:molten'];
+  ok(M.every((q,i)=>at(q)>at(i?M[i-1]:'piece:flood')&&holds(NEXT[at(q)])),`the Molten goals follow Flood's in the table (forged, claws, piece), each at the tile that holds it (${M.map(q=>NEXT[at(q)].room).join(', ')})`);
 }
 
 console.log('art (a stand-in canvas)');

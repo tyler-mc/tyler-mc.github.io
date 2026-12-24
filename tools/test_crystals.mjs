@@ -54,7 +54,7 @@ console.log('parse, validators, editor');
   ok(ROOMS.kq.qd['20,12']===60&&ROOMS.kq.qd['10,12']===undefined&&ROOMS.kq.cry===1,'Q ent delay is kept per tile');
   ok(Z.echo&&Z.echo.lag===120&&Z.cry===1,'Z sets R.echo (lag 120 by default)');
   ok(ORDER.filter(id=>ROOMS[id].biome!=='crystals').every(id=>!ROOMS[id].cry&&!ROOMS[id].crys.length),'every existing room parses with no crystal things');
-  ok(AMB.crystals===.6,'AMB.crystals is .6');
+  ok(['roots','flood','molten'].every(b=>AMB[b]<AMB.crystals)&&AMB.crystals<AMB.hub,`Crystals is the brightest spoke, under the hub (AMB ${AMB.crystals})`);
   const er=parse({id:'xe',name:'xe',biome:'crystals',at:[0,0],grid:['###','#T#','###'],ents:[{at:[0,0],erase:60}]});
   ok(er.erase===.6&&ROOMS.kz.erase===0&&FMT.problems([{id:'xe',name:'xe',biome:'crystals',at:[0,0],grid:['###','#T#','###'],ents:[{at:[0,0],erase:60}]}]).every(m=>!/does nothing/.test(m.msg)),'ent erase:60 (percent, any tile) gives R.erase .6 (K9 corners), with no false warning');
   const M=parse({id:'mix',name:'mix',biome:'crystals',at:[0,0],grid:['######','#MVWY#','######'],ents:[]}),en=spawnEnemies(M);
@@ -270,6 +270,20 @@ console.log('determinism and the clock rule (no S.t)');
   const src=readFileSync(new URL('../game/crystals.js',import.meta.url),'utf8')+readFileSync(new URL('../game/echo.js',import.meta.url),'utf8');
   ok(!/Math\.random|Date\.|performance\.now|S\.t\b/.test(src.replace(/\/\*[\s\S]*?\*\//g,'')),'crystals.js and echo.js use no Math.random, no wall clock and no S.t');
   const S=playState('kz',4*T,STAND);run(S,200,f=>I({r:f<150?1:0}));ok(JSON.stringify(snapshot(S).echo)===JSON.stringify(S.echo)&&JSON.stringify(snapshot(S).cr)===JSON.stringify(S.cr),'S.cr and S.echo are plain JSON');
+}
+
+console.log('the Undo lesson in K2');
+{ /* however he reaches the item, the floor under him goes and the room runs back: a dash used to carry him onto rock, and the
+     prism could end him in mid-lesson */
+  await (await import(G+'undo.js')).undoReady;
+  const start=(x,row)=>{const S=playState('k2',x*T,row*T-PH,{root:1,board:1,claws:1,forged:1});S.p.root=1;S.p.dc=1;return S};
+  const lesson=S=>{const ev=[];for(let k=0;k<400&&S.undo.demo;k++)ev.push(...E.step(S,I(),[]));for(let k=0;k<10;k++)ev.push(...E.step(S,I(),[]));return ev.includes('undo_start')&&!ev.includes('die')};   /* and safe for a moment once it is his again */
+  const tally=list=>{let got=0,rewound=0;for(const [S,input] of list){for(let i=0;i<150&&!S.items.undo&&!S.p.dead;i++)E.step(S,input(i,S),[]);if(S.items.undo){got++;rewound+=lesson(S)?1:0}}return {got,rewound}};
+  const east=tally([8,12,16,20,24,28,32].map(a=>{let j=-1;return [start(22,13),(i,S)=>{if(j<0&&S.p.ground&&S.p.x<=21*T+6)j=i;return I({l:1,j:j>=0?1:0,jp:i===j?1:0,b:j>=0&&i===j+a?1:0,bp:j>=0&&i===j+a?1:0})}]}));
+  ok(east.got>0&&east.rewound===east.got,`a jump and dash in from the shard ledge: the rewind plays every time (${east.rewound} of ${east.got})`);
+  /* from several moments (the prism once drifted into this spot), walking, jumping, and with the root burst beside it */
+  const west=tally([0,40,80,120,160].flatMap(wait=>[0,1,2].flatMap(j=>[14,14.2,14.4,14.6].map(x=>{const S=start(30,17);run(S,wait,I());S.p.x=x*T;S.p.y=12*T-PH;S.p.vx=S.p.vy=0;return [S,i=>I({r:1,j:j?1:0,jp:j&&(i===0||(j===2&&i===8))?1:0})]}))));
+  ok(west.got>0&&west.rewound===west.got,`from the west, beside the prism: the rewind plays every time, and nothing hurts him during it (${west.rewound} of ${west.got})`);
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

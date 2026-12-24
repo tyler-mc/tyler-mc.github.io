@@ -21,6 +21,24 @@ for name in ASSETS:
 pages = [os.path.join(ROOT, name) for name in ('index.html', 'simple.html', 'press-kit.html', '404.html', 'spin.html')]
 pages += sorted(glob.glob(os.path.join(ROOT, 'projects', '*.html')))
 
+# the game's modules import each other by plain names, so their versions go in an import map in index.html
+modules = sorted(glob.glob(os.path.join(ROOT, 'game', '**', '*.js'), recursive=True)) + sorted(glob.glob(os.path.join(ROOT, 'mascot', '*.js')))
+imports = []
+for path in modules:
+    rel = os.path.relpath(path, ROOT).replace(os.sep, '/')
+    if rel.startswith('game/dev/') or rel in ('game/editor.js', 'mascot/atlas.classic.js'):   # not deployed, or not a module
+        continue
+    with open(path, 'rb') as f:
+        imports.append(f'"/{rel}":"/{rel}?v={hashlib.md5(f.read()).hexdigest()[:8]}"')
+import_map = '<!-- importmap:start -->\n  <script type="importmap">{"imports":{\n' + ',\n'.join(imports) + '\n  }}</script>\n  <!-- importmap:end -->'
+index = os.path.join(ROOT, 'index.html')
+with open(index, encoding='utf-8') as f:
+    html = f.read()
+updated = re.sub(r'<!-- importmap:start -->.*?<!-- importmap:end -->', lambda m: import_map, html, flags=re.S)
+if updated != html:
+    with open(index, 'w', encoding='utf-8') as f:
+        f.write(updated)
+
 changed = 0
 for page in pages:
     with open(page, encoding='utf-8') as f:

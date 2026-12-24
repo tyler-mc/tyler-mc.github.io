@@ -1,4 +1,4 @@
-/* Delete Hush (K9): the hush before the core. The first pixels of the world are already missing in the corners (erase 60). A seat looks across the empty hall. Steps climb east to the hole into Delete Core. No creature, no timer. Under the core's hatch hangs a glass cup five tiles deep with a torch in it: in the chase he falls into it, gets out over its rim with the root (a plain jump falls short) and runs west to the floor hole. */
+/* Delete Hush (K9): the hush before the core. The first pixels of the world are already missing in the corners (erase 60). A seat looks across the empty hall. Steps climb east to the hole into Delete Core. No creature, no timer. Under the core's hatch hangs a glass cup five tiles deep with a torch in it: in the chase he falls into it, gets out over its rim with the root (a plain jump falls short) and runs west to the floor hole. The thorns up the west wall are a guard, not a hazard on the path: without them the claws climb straight to the fragment and skip K10. Keep them. */
 export default {
   id:'k9',name:'Delete Hush',biome:'crystals',at:[-21,-183],
   grid:[

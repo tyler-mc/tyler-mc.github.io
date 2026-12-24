@@ -15,7 +15,7 @@ import {drawMolten,moltenLights} from './moltenart.js';   /* Molten: vents, embe
 import {createFx,stepFx,clearFx,sprout} from './fx.js';   /* the body pulse, dust, skid and sprout lag, kept out of S */
 import {createVfx} from './vfx/vfx.js';   /* Sprite Fusion pixel VFX (MIT, Hugo Duprez): item moments, stun, Roots and Flood ambient */
 import {MAXF,FEEL} from './player.js';
-import {isLiq} from './liquid.js';
+import {isLiq,CW} from './liquid.js';
 import {solid,tile,sealOpen} from './engine.js';   /* the edge pose's ground is collision's own (a cycle, used only at draw time) */
 import {lavaBody,lavaCrest,crackedTile,drawVines,newRubble,stepRubble,drawRubble,clawsItem,clawsHud} from './lavaart.js';   /* Molten: lava, cracked walls, vines, the claws */
 import {feedLook} from './feed.js';   /* feeding: the chewing face, his extra leaf or flower */
@@ -24,9 +24,9 @@ import * as CA from './crystalart.js';   /* Crystals: glass tiles, shard steps, 
 
 const PAL={
   hub:{bg:'#121118',bg2:'#1b1a23',rock:'#3b3843',rockL:'#5a5668',rockD:'#27252e',out:'#09080c',top:'#6e6984',topL:'#8b86a0',strand:'#1f1d26'},
-  roots:{bg:'#0a120c',bg2:'#112016',rock:'#3a2a1d',rockL:'#56402c',rockD:'#251a11',out:'#070805',top:'#3f6b2a',topL:'#6a9a3c',strand:'#24190f'},
-  molten:{bg:'#120a08',bg2:'#1c110d',rock:'#3e3430',rockL:'#5c4d46',rockD:'#28201d',out:'#080505',top:'#6a4a3a',topL:'#9a6a4a',strand:'#1e1512'},   /* basalt, ash on the lips */
-  flood:{bg:'#07111a',bg2:'#0e1f2c',rock:'#33475a',rockL:'#557089',rockD:'#202d38',out:'#05080b',top:'#5a8f99',topL:'#86c0c4',strand:'#15212a'},   /* wet slate, sea-green lips */
+  roots:{bg:'#142219',bg2:'#1d3224',rock:'#3a2a1d',rockL:'#56402c',rockD:'#251a11',out:'#070805',top:'#3f6b2a',topL:'#6a9a3c',strand:'#24190f'},
+  molten:{bg:'#22130f',bg2:'#311c15',rock:'#54362a',rockL:'#7a4c38',rockD:'#33201a',out:'#0c0605',top:'#8a5a40',topL:'#b87c52',strand:'#241712'},   /* rust-red basalt, ash on the lips */
+  flood:{bg:'#0f2130',bg2:'#173044',rock:'#33475a',rockL:'#557089',rockD:'#202d38',out:'#05080b',top:'#5a8f99',topL:'#86c0c4',strand:'#15212a'},   /* wet slate, sea-green lips */
   crystals:CA.CPAL,   /* pale glass blue, white, cold violet (game/crystalart.js) */
 };
 const RUB={rub:'#5c544c',rubL:'#80766a',rubD:'#3a342f'};
@@ -122,6 +122,13 @@ function buildLayer(R){
     for(let i=0;i<len;i++)put(sx+Math.round(Math.sin(i*.35+tx)*1.2),(ty+1)*T+i,C.strand);
   }
   if(R.id==='hub')paintDoor(put);   /* game/door.js */
+  /* px from each rock pixel to the nearest air (3-4 chamfer, so in thirds of a px); past the room's edge counts as rock */
+  const deep=new Uint16Array(W*H).fill(999);
+  for(let ty=0;ty<R.h;ty++)for(let tx=0;tx<R.w;tx++)if(!rockCh(R,tx,ty))for(let j=0;j<T;j++)deep.fill(0,(ty*T+j)*W+tx*T,(ty*T+j)*W+tx*T+T);
+  const near=(i,j,c)=>{const v=deep[j]+c;if(v<deep[i])deep[i]=v};
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(x)near(i,i-1,3);if(y){near(i,i-W,3);if(x)near(i,i-W-1,4);if(x<W-1)near(i,i-W+1,4)}}
+  for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;if(x<W-1)near(i,i+1,3);if(y<H-1){near(i,i+W,3);if(x<W-1)near(i,i+W+1,4);if(x)near(i,i+W-1,4)}}
+  const mix=(a,b,k)=>a.map((v,i)=>Math.round(v+(b[i]-v)*k)),mid=mix(C.rockD||[0,0,0],C.rock||[0,0,0],.25),core=mix(C.rockD||[0,0,0],C.out||[0,0,0],.45);
   for(let ty=0;ty<R.h;ty++)for(let tx=0;tx<R.w;tx++){
     const ch=R.g[ty][tx];
     if(ch==='#'){
@@ -136,6 +143,7 @@ function buildLayer(R){
         else if(up&&j===1)c=C.rockL;
         else if((dn&&j===T-1)||(lf&&i===0)||(rt&&i===T-1))c=C.out;
         else if((lf&&i===1)||(rt&&i===T-2)||(dn&&j===T-2))c=C.rockD;
+        else{const d=deep[py*W+px]/3,edge=(bay(px,py)-.5)*8;if(d+edge>2*T)c=h>.985?mid:core;else if(d+edge>T)c=h>.93?C.rockD:mid}
         put(px,py,c);
       }
       /* moss drips under ledges in the Roots */
@@ -187,7 +195,7 @@ export function createRenderer(cv,{reduce=false}={}){
   function addLight(m,lx,ly,r,k){
     if(r<=0)return;
     const x0=Math.max(0,Math.floor(lx-r)),x1=Math.min(VW-1,Math.ceil(lx+r)),y0=Math.max(0,Math.floor(ly-r)),y1=Math.min(VH-1,Math.ceil(ly+r));
-    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const d=Math.hypot(x+.5-lx,y+.5-ly);if(d<r)m[y*VW+x]+=Math.min(1,(1-d/r)*1.7)*k}
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const dx=x+.5-lx,dy=y+.5-ly,d=Math.sqrt(dx*dx+dy*dy);if(d<r)m[y*VW+x]+=Math.min(1,(1-d/r)*1.7)*k}
   }
   function lightPass(amb){
     const img=ctx.getImageData(0,0,VW,VH),d=img.data;
@@ -295,6 +303,8 @@ export function createRenderer(cv,{reduce=false}={}){
     const torchKey=tt=>S.torches[R.id+':'+tt.tx+','+tt.ty];
     ctx.fillStyle='#000';ctx.fillRect(0,0,VW,VH);
     ctx.drawImage(lay,-ox,-oy);
+    /* the camera looks a little above an open ceiling (a ledge just under it): the top row of tiles carries on upward */
+    for(let y=-oy-T;y>-T;y-=T)ctx.drawImage(lay,ox,0,VW,T,0,y,VW,T);
     const X=v=>Math.round(v)-ox,Y=v=>Math.round(v)-oy,vis=(x,y,m=24)=>x>ox-m&&x<ox+VW+m&&y>oy-m&&y<oy+VH+m;
     waterBody(ctx,S,R,ox,oy,t);   /* liquid surfaces from S.liq (game/floodart.js) */
     lavaBody(ctx,S,R,ox,oy,t,reduce);   /* Molten's lava (game/lavaart.js) */
@@ -315,7 +325,7 @@ export function createRenderer(cv,{reduce=false}={}){
         const lit=torchKey({tx,ty}),dark=R.id==='hub'&&!S.lit;
         ctx.fillStyle='#2b2a30';ctx.fillRect(x+3,y+9,6,2);ctx.fillStyle='#6b4a2b';ctx.fillRect(x+5,y+4,2,6);
         if(lit||(R.id==='hub'&&S.lit)){const f=(t>>2)%3;ctx.fillStyle='#F08A2A';ctx.fillRect(x+4,y+1-f%2,4,4);ctx.fillStyle=YEL;ctx.fillRect(x+5,y+(f===1?0:1),2,3);ctx.fillStyle='#fff6c8';ctx.fillRect(x+5+(f&1),y+3,1,1)}
-        else if(!dark){ctx.fillStyle=(t>>4)&1?'#8a3a10':'#6e2c0c';ctx.fillRect(x+5,y+3,2,1)}
+        else{ctx.fillStyle=(t>>4)&1?'#c2561a':'#8a3a10';ctx.fillRect(x+5,y+3,2,1)}
       }
       else if(c==='B'){   /* a perch: a flat root slab set in the floor, moss on its lip */
         ctx.fillStyle='#4a3322';ctx.fillRect(x,y+8,T,4);ctx.fillStyle='#7a5a3a';ctx.fillRect(x,y+8,T,1);ctx.fillStyle='#2e1f14';ctx.fillRect(x+1,y+11,T-2,1);
@@ -340,10 +350,12 @@ export function createRenderer(cv,{reduce=false}={}){
         if(S.mode==='dark'&&S.idle>720){const tt=hubTorch(),dx=tt.x-p.x-9,dy=tt.y-p.y-12,dd=Math.hypot(dx,dy)||1,pu=(Math.sin(t*.15)+1)*4;lx+=dx/dd*pu;ly+=dy/dd*pu;r+=Math.random()*3}
         addLight(L,lx,ly,r,1);
       }else addLight(L,pcx,pcy,58,1);
-      for(const tt of R.torches){const lit=torchKey(tt)||(R.id==='hub'&&S.lit),x=tt.tx*T+6-ox,y=tt.ty*T+4-oy;if(lit)addLight(L,x,y,86+Math.sin(t*.21)*2,1);else if(!(R.id==='hub'))addLight(L,x,y,12,.6)}
+      for(const tt of R.torches){const lit=torchKey(tt)||(R.id==='hub'&&S.lit),x=tt.tx*T+6-ox,y=tt.ty*T+4-oy;if(lit)addLight(L,x,y,86+Math.sin(t*.21)*2,1);else addLight(L,x,y,R.id==='hub'?9+(reduce?0:Math.sin(t*.13)*2.5):12,R.id==='hub'?.9:.6)}
       for(const it of R.items)if(!S.items[it.id])addLight(L,it.tx*T+6-ox,it.ty*T+6-oy,26,.9);
       for(const f of R.pedestals)addLight(L,f.tx*T+6-ox,f.ty*T-6-oy,S.pieces[PIECES.indexOf(f.piece)]?18:44,.85);
       for(const q of R.perches)addLight(L,q.tx*T+6-ox,q.ty*T+2-oy,S.sit&&perchOf(R,S.p)===q?46:24,.7);   /* a seat is lit, so it reads as a place to stop */   /* a shaft of light on the shrine */
+      if(S.liq)for(const s of S.liq.s)if(s.lava&&s.ty*T-oy>-54&&s.ty*T-oy<VH+54)   /* lava lights what is around it: every second tile of a surface */
+        for(let x=s.tx*T+T/2;x<s.tx*T+s.n*CW;x+=2*T)if(x-ox>-54&&x-ox<VW+54)addLight(L,x-ox,s.ty*T-oy,54,reduce?.22:.22+Math.sin(t*.05+x)*.03);
       moltenLights(S,(x,y,r,k)=>addLight(L,x-ox,y-oy,r,k));   /* a lit ember's small warm light (game/cinders.js) */
       if(vl)vfx.light(L,ox,oy);   /* effect light as luminance x LIGHT_GAIN; never from noLight uses (stun) */
       /* enemies and thorns give no light (Tyler): their red lives in the sprite art; enemies draw after this pass */

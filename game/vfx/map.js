@@ -24,7 +24,7 @@ export const USE={
   blink: {fx:'movement',   slot:'emissive',noLight:false,o:{kind:'blink'}},
   /* ambient: made on room entry, room-sized areas so they stay put in the room while the camera moves */
   fireflies:{fx:'fireflies',     slot:'emissive',noLight:false,ambient:1,mask:1,ground:'floor',o:{grass:false,density:1,close:4},per:{density:'area',close:'w#'}},
-  leaves:   {fx:'falling-leaves',slot:'emissive',noLight:true, ambient:1,mask:1,ground:'floor',o:{litter:false,leaves:24,drift:8},per:{leaves:'area#'}},
+  leaves:   {fx:'falling-leaves',slot:'lit',     noLight:true, ambient:1,mask:1,ground:'floor',o:{litter:false,leaves:9,drift:8},per:{leaves:'area#'}},
   fog:      {fx:'fog',           slot:'emissive',noLight:true, ambient:1,mask:1,o:{density:.3,layers:2,wind:10}},   /* density scales alpha and thickness */
   /* Molten: ash and cinders drifting up. The live ember is a creature (a small flame that lights the dark and glitches him on touch),
      so these never use its flame colours, never glow and never light: only the real ones do. heat:false drops the red shimmer. */
@@ -72,7 +72,7 @@ export const COLORS={
   dash:{any:{colors:B7,groundColor:'#33475a',remap:{'#fff3a6':'#e8f6ff','#ffe26b':'#bfe2fa','#ff8a2a':'#86c0ee','#f2561d':'#4a9be6'}}},
   blink:{any:{colors:['#ffffff','#f0fbff','#d6f1ff','#a6dcf4','#7ab8e0','#4a7fb0','#2a4a70']}},
   fireflies:{},   /* upstream FLY colours (cream, lime, olive: no red), approved in the harness. To recolour: roots:{remap:FLY_ROOTS} (+~0.35 ms a frame) */
-  leaves:{any:{colors:[['#8cc04a','#6a9a3c','#3f6b2a','#1f3a16'],['#b4b85a','#8a8a3a','#5e5e26','#2e2e12'],['#8a6440','#6b4a2b','#4a3322','#24190f']]}},   /* green, olive, brown */
+  leaves:{any:{colors:[['#5a8a3a','#4c7632','#3f6b2a','#1f3a16'],['#80823c','#6a6a2e','#4c4c20','#2e2e12'],['#8a6440','#6b4a2b','#4a3322','#24190f']]}},   /* green, olive, brown */
   fog:{roots:{colors:['#1c2a1e','#2a3a2c','#405440']},flood:{colors:['#14222e','#1f3342','#33495c']},any:{colors:['#1b1a23','#2b2a33','#3b3843']}},
   bubbles:{any:{colors:['#ffffff','#c6f3f0','#86c0c4','#4a7f8c']}},
   /* embers hard-codes its colours: swapped exact pixel for pixel to moltenart's rust and ash (hot and yellow -> rustL, orange and

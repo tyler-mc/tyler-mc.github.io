@@ -1,5 +1,7 @@
 /* Synthesized Web Audio only. Nothing plays until unlock() runs inside a user gesture. */
 export function createAudio(muteKey){
+  /* each bed's level, set by measurement so walking between areas does not change the volume (glass, all high tones, sits 3 dB under) */
+  const BED={cave:.34,moss:.68,tide:.85,glass:1.13,ember:.44};
   let ac=null,master=null,sfxBus=null,crk=null,rmb=null,rst=null,roar=null,roarF=null,hush=null,ambs={},cur=null,muted=false,drip=0,near=0,hum=null,sweepO=null,sweepG=null;
   try{muted=localStorage.getItem(muteKey)==='1'}catch(_){}
   const now=()=>ac.currentTime;
@@ -68,6 +70,10 @@ export function createAudio(muteKey){
           o.type='sine';o.frequency.value=f;og.gain.value=v;l.frequency.value=r;lg.gain.value=v*.9;l.connect(lg).connect(og.gain);o.connect(og).connect(g);o.start();l.start()});
         const s=src(NB,true),f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=4200;f.Q.value=3;const sg=ac.createGain();sg.gain.value=.025;s.connect(f).connect(sg).connect(g);s.start();
         const b=src(brown,true),bf=ac.createBiquadFilter();bf.type='lowpass';bf.frequency.value=120;const bg=ac.createGain();bg.gain.value=.22;b.connect(bf).connect(bg).connect(g);b.start()});
+      /* ember (Molten): a low roar under a slow heave, and a dry hiss of hot rock; no drips */
+      ambs.ember=mk(g=>{const b=src(brown,true),bf=ac.createBiquadFilter();bf.type='lowpass';bf.frequency.value=220;const bg=ac.createGain();bg.gain.value=.8;b.connect(bf).connect(bg).connect(g);b.start();
+        const l=ac.createOscillator(),lg=ac.createGain();l.frequency.value=.11;lg.gain.value=.25;l.connect(lg).connect(bg.gain);l.start();
+        const s=src(NB,true),f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=2600;f.Q.value=.7;const sg=ac.createGain();sg.gain.value=.022;s.connect(f).connect(sg).connect(g);s.start()});
       /* a prism beam's hum: a low saw and its octave through a low-pass, silent until he nears a live beam (hum(v)) */
       {const o=ac.createOscillator(),o2=ac.createOscillator(),f=ac.createBiquadFilter();o.type='sawtooth';o.frequency.value=110;o2.type='sine';o2.frequency.value=220.6;
         f.type='lowpass';f.frequency.value=700;hum=ac.createGain();hum.gain.value=0;o.connect(f);o2.connect(f);f.connect(hum).connect(master);o.start();o2.start()}
@@ -194,15 +200,15 @@ export function createAudio(muteKey){
     /* v: how far the hush has swelled, 0..1 (0 = silent) */
     hush(v){if(hush)hush.gain.setTargetAtTime(v*.16,now(),.8)},
     /* v: the thorn wall's (the eel's) nearness 0..1 (0 = silent) */
-    rumble(v){if(!rmb)return;near=v;const w=cur==='tide',gl=cur==='glass';   /* in the Flood the eel's tide roars and builds in place of the thorns' rustle; in Crystals the sweep's drone rises */
-      rmb.gain.setTargetAtTime(v*(w?.5:gl?.6:.9),now(),.15);rst.gain.setTargetAtTime(w||gl?0:v*v*.5,now(),.1);
+    rumble(v){if(!rmb)return;near=v;const w=cur==='tide',gl=cur==='glass',em=cur==='ember';   /* in the Flood the eel's tide roars and builds in place of the thorns' rustle; in Crystals the sweep's drone rises */
+      rmb.gain.setTargetAtTime(v*(w?.5:gl?.6:.9),now(),.15);rst.gain.setTargetAtTime(w||gl||em?0:v*v*.5,now(),.1);
       roar.gain.setTargetAtTime(w?v*1.1:0,now(),.25);roarF.frequency.setTargetAtTime(140+760*v*v,now(),.3);
       sweepG.gain.setTargetAtTime(gl?v*.22:0,now(),.2);sweepO.frequency.setTargetAtTime(48+90*v*v,now(),.4)},
     /* v: how near a live prism beam is, 0..1 (crystalart.js beamNear; 0 = silent) */
     hum(v){if(hum)hum.gain.setTargetAtTime(v*v*.07,now(),.08)},
     amb(name){
       if(!ac)return;
-      if(name!==cur){for(const k in ambs)ambs[k].gain.setTargetAtTime(k===name?(k==='cave'?.5:.35):0,now(),.6);cur=name}
+      if(name!==cur){for(const k in ambs)ambs[k].gain.setTargetAtTime(k===name?BED[k]:0,now(),.6);cur=name}
       if(name==='moss'&&!muted&&ac.state==='running'&&now()>drip){drip=now()+1.5+Math.random()*4;tone('sine',1200+Math.random()*900,400,.12,.05)}
     },
     suspend(){if(ac&&ac.state==='running')ac.suspend().catch(shut)},

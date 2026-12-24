@@ -33,8 +33,12 @@ jobs:
           node-version: 24
       - name: Check the case-study pages
         run: python3 tools/check_pages.py
+      - name: Fast game tests
+        run: node tools/test_fast.mjs
       - name: Install the browsers
         run: npm install --no-save playwright@1.66.1 && npx playwright install --with-deps chromium firefox
+      - name: Stamp file versions
+        run: python3 tools/bump_assets.py
       - name: Browser smoke test
         run: node tools/smoke.mjs
 
@@ -49,6 +53,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      - name: Stamp file versions
+        run: python3 tools/bump_assets.py
       - name: Leave out the game's dev tools and the build scripts
         run: rm -rf game/index.html game/dev game/editor.js game/docs tools
       - name: Upload artifact

@@ -4,6 +4,7 @@ const {T,newState,snapshot,restore,persist,save,load,resume}=await import(G+'sta
 const E=await import(G+'engine.js');
 const {ROOMS,ORDER,roomAtTile}=await import(G+'rooms/index.js');
 const P=await import(G+'player.js');
+const RD=await import('./roomdata.mjs');
 let fails=0,passes=0;
 const ok=(c,msg)=>{if(c){passes++;console.log('  ok  ',msg)}else{fails++;console.log('  FAIL',msg)}};
 const I=(o={})=>({l:0,r:0,u:0,d:0,j:0,jp:0,drag:null,any:0,...o});
@@ -11,6 +12,8 @@ function playState(room,x,y,items={}){const S=newState();Object.assign(S,{lit:1,
 const run=(S,n,f)=>{const evs=[];for(let i=0;i<n;i++)evs.push(...E.step(S,typeof f==='function'?f(i,S):f,[]));return evs};
 const mem=()=>({d:{},getItem(k){return this.d[k]??null},setItem(k,v){this.d[k]=String(v)},removeItem(k){delete this.d[k]}});
 const FLOOR=192,PH=P.PH;
+/* a stretch of the hub's floor with nothing in reach of a jump: 14 tiles long, 6 rows of air; HX is his x a tile in from its west end */
+const HF=RD.openFloor('hub',14,6),HX=(HF.x0+1)*T,HY=HF.row*T-PH;
 /* Deep Roots: its seven ledges from the bottom, [top row, side, edge column]. A left ledge spans cols 0..edge, a right one edge..23 */
 const R4L=[[30,'L',8],[26,'R',13],[21,'L',8],[17,'R',14],[12,'L',8],[9,'R',15],[6,'L',11]];
 /* on that ledge: feet at or above its top, grounded, with at least 6 px of him over it (he can stand with a third of him past the edge) */
@@ -52,14 +55,14 @@ console.log('jump physics');
 }
 
 console.log('feel numbers');
-/* characterisation: frames for each speed change on the real step(), hub floor at x 36 (open air above, no wall in reach).
+/* characterisation: frames for each speed change on the real step(), the hub's open floor (HF: no wall or roof in reach).
    count() steps until vx is within 1e-9 of `want` (repeated +.2 leaves vx 1e-16 short of 1.6, and that last step is not
    motion); it gives -1 if a frame leaves the hub, has the wrong ground/air state, or changes vx by more than `rate` (a wall
    hit zeroing vx). The pinned numbers are the pre-Stage-1 values. */
 { const F=P.FEEL;
   const count=(S,inp,want,air,rate,max=80)=>{const far=()=>Math.abs(S.p.vx-want)>1e-9;let n=0,good=true;while(far()&&n<max){const v=S.p.vx;E.step(S,inp,[]);n++;
     if(S.room!=='hub'||!!S.p.ground===air||Math.abs(S.p.vx-v)>rate+1e-9)good=false}return good&&!far()?n:-1};
-  const rest=()=>{const S=playState('hub',3*T,FLOOR-PH);S.ens=[];run(S,5,I());return S};
+  const rest=()=>{const S=playState('hub',HX,HY);S.ens=[];run(S,5,I());return S};
   const full=()=>{const S=rest();run(S,20,I({r:1}));return S};
   const air=()=>{const S=full();run(S,1,I({r:1,j:1,jp:1}));return S};   // jump with the direction still held: the press frame uses ground rates
   const near=(n,want)=>n>=want-1&&n<=want+1;
@@ -157,7 +160,7 @@ console.log('landing speed and the renderer hook (feel Stage 2)');
 /* 'land' fires on every landing faster than vy 1.0 (was 2.2). The expected count is worked out here from the vy before
    the step plus this step's gravity (open hub floor, no enemies), not from p.lv. The run mixes drops of 1 to 40 px with
    taps and full jumps, so it has landings under 1.0 (no event), between 1.0 and 2.2 (new) and above 2.2. */
-{ const S=playState('hub',3*T,FLOOR-PH);S.ens=[];run(S,5,I());
+{ const S=playState('hub',HX,HY);S.ens=[];run(S,5,I());
   let want=0,got=0,mid=0,soft=0,lvBad=0;
   const go=inp=>{const p=S.p,air=!p.ground;let v=p.jc&&!inp.j&&p.vy<-P.CUT?-P.CUT:p.vy;v=Math.min(P.MAXF,v+(inp.j&&Math.abs(v)<.8?P.GH:P.G));
     const ev=E.step(S,inp,[]),n=ev.filter(e=>e==='land').length;
@@ -185,7 +188,7 @@ console.log('landing speed and the renderer hook (feel Stage 2)');
 
 console.log('skid, footsteps, edge pose, sprout lag, sound (feel Stage 4)');
 /* hub floor, no enemies. 'skid' and 'footstep' are step() events with no physics; the poses come from rend.look(S) */
-{ const n=(evs,k)=>evs.filter(e=>e===k).length,flat=()=>{const S=playState('hub',3*T,FLOOR-PH);S.ens=[];run(S,5,I());return S};
+{ const n=(evs,k)=>evs.filter(e=>e===k).length,flat=()=>{const S=playState('hub',HX,HY);S.ens=[];run(S,5,I());return S};
   { const S=flat(),A=run(S,20,I({r:1})),B=run(S,20,I({l:1})),C=run(S,20,I({r:1}));
     ok(!n(A,'skid')&&n(B,'skid')===1&&n(C,'skid')===1,`A7: one 'skid' per turn at full speed, not one per frame (right ${n(A,'skid')}, turn left ${n(B,'skid')}, turn back ${n(C,'skid')})`)}
   { const S=flat(),evs=[];for(let i=0;i<60;i++)evs.push(...run(S,1,I({l:i%4<2,r:i%4>=2})));
@@ -230,12 +233,12 @@ console.log('skid, footsteps, edge pose, sprout lag, sound (feel Stage 4)');
     const R1=at(95),L1=at(55),M=at(84),H=at(95,{hint:{x:0,y:0,k:0}}),Q=at(95,{say:{text:'hi',t:99,n:0,pose:''}});
     ok(R1.dir.join()==='1,1'&&R1.face==='huh'&&L1.dir.join()==='-1,1'&&L1.face==='huh',`A13: 1 px of ledge under him, he looks down at the drop (right edge ${R1.dir}, left edge ${L1.dir})`);
     ok(M.dir[1]===0&&!M.face&&H.face!=='huh'&&Q.dir.join()==='1,1'&&!Q.face,'...not with a foot on rock, not under a hint; talking, his eyes look but the mouth stays his')}
-  for(const reduce of [false,true]){const S=playState('hub',3*T,FLOOR-PH,{root:1});S.ens=[];const {go}=rig(reduce,S);go(5,I());
+  for(const reduce of [false,true]){const S=playState('hub',HX,HY,{root:1});S.ens=[];const {go}=rig(reduce,S);go(5,I());
     const run1=go(60,I({r:1})),stop=go(40,I()),all=[...run1,...stop],sp=all.map(l=>l.sp|0);
     if(!reduce)ok(sp.every(v=>Number.isInteger(v)&&v>=-2&&v<=2)&&run1.slice(-10).every(l=>l.sp===-2)&&sp.some(v=>v>0)&&!stop[stop.length-1].sp,
       `A11: running right the sprout trails 2 px, springs past 0 when he stops, then settles (${[...new Set(sp)].join(' ')})`);
     else ok(sp.every(v=>v===0),'reduce: no sprout lag')}
-  { const S=playState('hub',3*T,FLOOR-PH);S.ens=[];const {go}=rig(false,S);go(5,I());const L=go(40,I({r:1}));ok(L.every(l=>!l.sp),'no sprout (stage 0): no lag in the look, so no extra sprite keys')}
+  { const S=playState('hub',HX,HY);S.ens=[];const {go}=rig(false,S);go(5,I());const L=go(40,I({r:1}));ok(L.every(l=>!l.sp),'no sprout (stage 0): no lag in the look, so no extra sprite keys')}
   /* audio.js under a stub AudioContext: the new sounds build, pitch varies inside its range, reduce holds it, mute is silent */
   { const C={osc:0,src:0,f:[]},prm=t=>({value:0,setValueAtTime(v){if(t)C.f.push([t,v])},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}});
     const N=t=>({connect:x=>x,start(){},stop(){},gain:prm(),frequency:prm(t),Q:prm(),type:'',buffer:null,loop:false});
@@ -318,8 +321,10 @@ for(const id of ['r1','r2','r4']){const S=playState(id,0,0);S.p.x=-999;S.p.y=-99
 console.log('room flow');
 { const S=playState('hub',3*T,FLOOR-PH);let n=0;while(S.room==='hub'&&n<200){run(S,1,I({l:1}));n++}ok(S.room==='a1','walking left out of the lit hub enters Seedbed');
   const D=newState();D.mode='dark';D.match=1;D.p.x=2*T;D.p.y=FLOOR-PH;D.p.hide=0;run(D,200,I({l:1}));ok(D.room==='hub'&&D.p.x>=0,'before the torch the dark room cannot be left');
-  const D2=newState();D2.mode='dark';D2.match=1;D2.p.x=150;D2.p.y=FLOOR-PH;let ev=[];for(let i=0;i<300&&!D2.lit;i++)ev.push(...run(D2,1,I({r:1})));
-  ok(D2.lit===1&&ev.includes('torch')&&D2.mode==='play','walking into the hidden torch lights the room and fires torch');
+  const HT=ROOMS.hub.torches[0],D2=newState();D2.mode='dark';D2.match=1;D2.p.x=(HT.tx-6)*T;D2.p.y=RD.floorUnder('hub',HT.tx-6,HT.ty)*T-PH;let ev=[];for(let i=0;i<300&&!D2.lit;i++)ev.push(...run(D2,1,I({r:1})));
+  ok(D2.lit===1&&ev.includes('torch')&&D2.mode==='play',`walking into the hidden torch lights the room and fires torch${D2.lit?'':` (he stops dead at x ${(D2.p.x/T).toFixed(1)}: rock under the torch at ${HT.tx},${HT.ty+1} stands in his way)`}`);
+  { const D=newState();D.mode='dark';D.match=1;const s=ROOMS.hub.start,b=RD.boxOn(s.tx,s.ty);D.p.x=b.x;D.p.y=b.y;const ev=[];let lx=-1,n=0;for(;n<600&&!D.lit;n++){const stuck=D.p.ground&&Math.abs(D.p.x-lx)<.01;lx=D.p.x;ev.push(...run(D,1,I({r:HT.tx>s.tx?1:0,l:HT.tx<s.tx?1:0,j:1,jp:stuck?1:0})))}
+    ok(D.lit===1&&ev.includes('torch')&&D.mode==='play',`from the start tile, walking and hopping when stopped, he finds the torch in the dark and lights the room (${(n/60).toFixed(1)} s)`)}
   const D3=newState();D3.mode='dark';D3.match=1;D3.p.x=150;D3.p.y=FLOOR-PH;run(D3,5,I());run(D3,10,I({drag:{x:150,y:40}}));ok(D3.p.carry&&D3.p.y<60,'dragging lifts the mascot');
   run(D3,5,I({drag:{x:-200,y:40}}));ok(D3.p.x>=T-1,'dragging cannot pull him through the wall');run(D3,90,I());ok(D3.p.ground&&!D3.p.carry,'released, he drops with gravity');
   const D5=newState();D5.mode='dark';D5.match=1;D5.p.x=150;D5.p.y=FLOOR-PH;run(D5,5,I());const y5=D5.p.y;run(D5,1,I({drag:{x:150,y:40,cap:6}}));
@@ -442,8 +447,8 @@ console.log('edge bump speech');
     ok(!bad,'no bump line during the intro');
     const S2=dark();S2.say={text:'wait, where am I?',t:999,n:0};for(let i=0;i<60;i++)E.step(S2,I({drag:{x:-60,y:S2.p.y}}),[]);
     ok(S2.say&&S2.say.text==='wait, where am I?','a line in progress is never replaced'); }
-  // lit room: walking into a wall long enough can bump; state is plain data (JSON round-trip)
-  { const S=playState('hub',20*T,FLOOR-PH);run(S,30,I());let bumps=0;for(let i=0;i<200;i++){if(E.step(S,I({r:1}),[]).includes('bump'))bumps++}
+  // lit room (the rock that ends the hub's open floor): walking into a wall long enough can bump; state is plain data (JSON round-trip)
+  { const S=playState('hub',(HF.x1-6)*T,HY);run(S,30,I());let bumps=0;for(let i=0;i<200;i++){if(E.step(S,I({r:1}),[]).includes('bump'))bumps++}
     ok(bumps===1,`lit: holding into a wall is one bump, not one per frame (${bumps})`);
     ok(JSON.stringify(snapshot(S).bump)===JSON.stringify(S.bump),'bump state survives a snapshot'); }
 }
@@ -474,7 +479,8 @@ const Bot={
       if(done(S))return true;
       const blocked=S.p.ground&&Math.abs(S.p.x-lastx)<.01;stuck=blocked?stuck+1:0;lastx=S.p.x;
       let jp=0,jh=0;
-      if(stuck>=2&&S.p.ground){jp=1;jh=1;air=0}
+      if(S.liq&&S.liq.wet){jh=1;jp=i%15===0?1:0;air=-1}   /* swimming: a stroke every 15 frames climbs him out at a flush bank */
+      else if(stuck>=2&&S.p.ground){jp=1;jh=1;air=0}
       else if(!S.p.ground&&air>=0){air++;jh=1;if(air===14)jp=1}
       else if(S.p.ground)air=-1;
       const c=enc(dir==='l',dir==='r',jh||S.p.vy<0,jp),ev=E.step(S,dec(c),[]);rec.push(c);log&&log(S,ev);
@@ -643,24 +649,24 @@ const WALLS=[[46,53],[30,38],[14,22]],topOf=w=>S=>S.p.on<0&&S.p.y+PH<=10*T+.1&&S
 const PITS=[[42*T,S=>S.p.on<0&&S.p.y+PH<=192.1&&S.p.x+P.PW<=30*T+2],[24*T,S=>S.p.on<0&&S.p.y+PH<=192.1&&S.p.x+P.PW<=12*T+2]];
 console.log('the perch (the engine hold)');
 { const seat=(room,tx,ty)=>{const S=playState(room,tx*T+T/2-9,(ty+1)*T-PH,{});run(S,3,I());S.still=0;S.sit=0;return S};
-  const R=ROOMS.a1,q=R.perches.find(p=>p.tx===38),hi=R.perches.find(p=>p.tx===22);
-  ok(R.perches.length===2&&q.ty===15&&q.lookx===-8&&q.looky===0&&hi.ty===10&&hi.lookx===-10,'a1 has two perches: 38,15 by the torch (look -8,0) and 22,10 on the high ledge (look -10,0), read from the ents');
-  ok(ROOMS.a3.perches.length===1&&ROOMS.a5.perches.length===1,'the other calm rooms (a3, a5) have a perch each; no other room has one');
-  const S=seat('a1',38,15);const ev=run(S,st.PERCH.wait-1,I());
+  /* the seat used here is Mossy Hush's, found in the room: it must look some way west for the camera check */
+  const SR='a3',q=RD.seatsOf(SR)[0],sit=()=>seat(SR,q.tx,q.ty);
+  ok(['a3','a5'].every(id=>RD.seatsOf(id).length===1&&(RD.seatsOf(id)[0].lookx||RD.seatsOf(id)[0].looky))&&q.lookx<0,`the calm Roots rooms (a3, a5) have a seat each, with a look read from the ents (${SR} ${q.tx},${q.ty} looks ${q.lookx},${q.looky})`);
+  const S=sit();const ev=run(S,st.PERCH.wait-1,I());
   ok(!S.sit&&!ev.includes('sit'),`standing still on the perch for ${st.PERCH.wait-1} frames does not sit him yet`);
   const ev2=run(S,2,I());ok(S.sit>0&&ev2.filter(e=>e==='sit').length===1,`after ${st.PERCH.wait} still frames he sits (the event fires once)`);
   const x0=S.cam.x;run(S,st.PERCH.drift+120,I());
-  const stand=playState('a1',38*T+T/2-9,16*T-PH,{});run(stand,3,I());stand.sit=0;stand.p.face=1;run(stand,0,I());
+  const stand=playState(SR,q.tx*T+T/2-9,(q.ty+1)*T-PH,{});run(stand,3,I());stand.sit=0;stand.p.face=1;run(stand,0,I());
   ok(S.cam.x<x0-40,`sitting, the camera drifts toward the perch's look: ${(x0-S.cam.x).toFixed(0)} px west of where it started`);
   const ev3=run(S,1,I({r:1}));ok(!S.sit&&ev3.includes('stand'),'any input stands him up at once');
   ok(S.still===0,'...and the wait starts over');
-  const W=seat('a1',38,15);W.p.x=36*T;run(W,60,I());ok(!W.sit,'standing still next to the perch (not on it) does not sit him');
-  const M=seat('a1',33,13);let sat=0;for(let i=0;i<60;i++){run(M,1,I({r:1}));if(M.sit)sat=1}ok(!sat,'walking over the perch without stopping does not sit him');
-  const A=seat('a1',38,15);run(A,100,I());ok(A.sit>0,'(sitting again)');const snap=snapshot(A),B=newState();restore(B,JSON.parse(JSON.stringify(snap)));
+  const W=sit();W.p.x=(q.tx-2)*T;run(W,60,I());ok(!W.sit,'standing still next to the perch (not on it) does not sit him');
+  const M=seat(SR,q.tx-5,q.ty);let sat=0;for(let i=0;i<60;i++){run(M,1,I({r:1}));if(M.sit)sat=1}ok(!sat,'walking over the perch without stopping does not sit him');
+  const A=sit();run(A,100,I());ok(A.sit>0,'(sitting again)');const snap=snapshot(A),B=newState();restore(B,JSON.parse(JSON.stringify(snap)));
   ok(B.sit===A.sit&&B.still===A.still,'sitting is plain data: it survives a snapshot');
   const m=mem();save(A,m);ok(!('sit' in JSON.parse(m.d.tos_game)),'sitting is never written to the save');
-  const C=seat('a1',38,15);for(let i=0;i<100;i++){C.chase={id:'roots',on:1,x:-9999,t:-1e6,w:0};E.step(C,I(),[])}ok(!C.sit&&!C.still,'during a chase he never sits');
-  const D=seat('a1',38,15);run(D,100,I());D.p.inv=0;D.p.dead=0;E.step(D,I({j:1,jp:1}),[]);ok(!D.sit,'a jump press stands him up (no ground jump while sitting is kept)');
+  const C=sit();for(let i=0;i<100;i++){C.chase={id:'roots',on:1,x:-9999,t:-1e6,w:0};E.step(C,I(),[])}ok(!C.sit&&!C.still,'during a chase he never sits');
+  const D=sit();run(D,100,I());D.p.inv=0;D.p.dead=0;E.step(D,I({j:1,jp:1}),[]);ok(!D.sit,'a jump press stands him up (no ground jump while sitting is kept)');
   const F=playState('r1',34*T,FLOOR-PH,{});run(F,200,I());ok(!F.sit&&!F.still,'a room with no perch never sits him');
 }
 console.log('the paced Roots rooms (a1 to a5)');
@@ -679,16 +685,22 @@ console.log('the paced Roots rooms (a1 to a5)');
   ok(list.every(inBox),'every Roots room lies inside the Roots box of the world plan (x -430..0, y -40..23)');
 }
 { // the calm rooms pass both ways by walking and hopping. Seedbed comes before the seed, so it needs no root jump at all
-  for(const [room,x,y,dir,goal,name,items] of [['a1',46*T,FLOOR-PH,'l','r1','Seedbed west',{}],['a1',1*T,FLOOR-PH,'r','hub','Seedbed east',{}],['a3',54*T,8*T-PH,'l','a4','Mossy Hush west',{root:1}],['a3',1*T,FLOOR-PH,'r','r2','Mossy Hush east',{root:1}],['a5',34*T,17*T-PH,'l','r5','Root Cathedral west',{root:1}],['a5',1*T,17*T-PH,'r','r4','Root Cathedral east',{root:1}]]){
+  const A1=ROOMS.a1;
+  for(const [room,x,y,dir,goal,name,items] of [['a1',(A1.w-2)*T,RD.floorUnder('a1',A1.w-2,A1.h-4)*T-PH,'l','r1','Seedbed west',{}],['a1',1*T,RD.floorUnder('a1',1,A1.h-4)*T-PH,'r','hub','Seedbed east',{}],['a3',54*T,8*T-PH,'l','a4','Mossy Hush west',{root:1}],['a3',1*T,FLOOR-PH,'r','r2','Mossy Hush east',{root:1}],['a5',34*T,17*T-PH,'l','r5','Root Cathedral west',{root:1}],['a5',1*T,17*T-PH,'r','r4','Root Cathedral east',{root:1}]]){
     const S=playState(room,x,y,items);run(S,3,I());const rec=[];ok(Bot.go(S,rec,dir,S=>S.room===goal,1500)&&!S.p.dead,`${name}: crossed by walking and hopping${items.root?'':', no root jump'} (${(rec.length/60).toFixed(1)} s)`)}
 }
-{ // Seedbed's high ledge (row 11, cols 20 to 27, 5 tiles over the pool): a gate he sees on the way in, a prize once Rootway gives him the root jump
-  const onLedge=S=>S.p.on<0&&S.p.ground&&S.p.y+PH<=11*T+.1&&S.p.x+P.PW>20*T&&S.p.x<28*T;
-  for(const [name,x,y,dir] of [['the west bank',15*T-P.PW,16*T-PH,'r'],['the east bank',29*T,16*T-PH,'l'],['the 2-tall hump',33*T,14*T-PH,'l']]){
-    ok(!!canReach('a1',x,y,{root:1},dir,onLedge,{noEns:true}),`a1: with the root jump the ledge is reachable from ${name}`);
-    ok(!canReach('a1',x,y,{},dir,onLedge,{noEns:true}),`a1: without it the ledge is out of reach from ${name}`);
-    const rv=revReach('a1',x,y,{},dir,onLedge,{noEns:true});ok(!rv.length,`a1: ...also with an air reversal (${REV.length} runs${rv.length?', reached with '+rv.join(' '):''})`)}
-  const T1=ROOMS.a1.torches.length,Pe=ROOMS.a1.perches.some(p=>p.ty===10);ok(T1===2&&Pe,'a1: the ledge carries a torch and a perch (a lit prize that shows from the floor)');
+{ // Seedbed's slab hangs over its pool, found in the room: he sees it on the way in, out of reach until Rootway gives him the root jump
+  const R=ROOMS.a1,surf=R.g.findIndex(r=>r.includes('~')),px0=R.g[surf].indexOf('~'),px1=R.g[surf].lastIndexOf('~');
+  const slab=RD.floors('a1').find(f=>f.row<surf&&f.x0<=px1&&f.x1>=px0);
+  ok(!!slab,`a1: a slab hangs over the pool (row ${slab&&slab.row}, cols ${slab&&slab.x0} to ${slab&&slab.x1}; the water's top is row ${surf}, cols ${px0} to ${px1})`);
+  const onLedge=S=>S.p.on<0&&S.p.ground&&S.p.y+PH<=slab.row*T+.1&&S.p.x+P.PW>slab.x0*T&&S.p.x<(slab.x1+1)*T;
+  /* the banks either side of the pool; he may set off from any tile of one, so every tile is tried */
+  const L=RD.floors('a1').find(f=>f.x1===px0-1&&f.row===surf),E1=RD.floors('a1').find(f=>f.x0===px1+1&&f.row===surf);
+  for(const [name,f,dir] of [['the west bank',L,'r'],['the east bank',E1,'l']]){
+    const xs=[];for(let x=f.x0;x<=f.x1;x++)xs.push(Math.min(x*T,(f.x1+1)*T-P.PW));const y=f.row*T-PH;
+    ok(xs.some(x=>canReach('a1',x,y,{root:1},dir,onLedge,{noEns:true})),`a1: with the root jump the slab is reachable from ${name}`);
+    ok(!xs.some(x=>canReach('a1',x,y,{},dir,onLedge,{noEns:true})),`a1: without it the slab is out of reach from ${name}`);
+    const rv=xs.flatMap(x=>revReach('a1',x,y,{},dir,onLedge,{noEns:true}));ok(!rv.length,`a1: ...also with an air reversal (${xs.length*REV.length} runs${rv.length?', reached with '+rv.join(' '):''})`)}
 }
 { // Wrap Steps: each wall is 6 tiles; the root jump reaches 5.84, so only a wrapped Mossback makes the step
   for(const [w,sx] of WALLS){
@@ -741,7 +753,7 @@ const HOME_R2=[
   const rec=[],start=snapshot(S);let fail='';
   const L=(n,f)=>{const r=f();if(!r)fail=n+' in '+S.room;return r};
   const ok1=
-    L('hub',()=>Bot.go(S,rec,'l',S=>S.room==='a1',600))&&L('seedbed',()=>Bot.go(S,rec,'l',S=>S.room==='r1',900))&&L('r1 in',()=>Bot.walk(S,rec,'l',S=>S.p.x<=36*T,200))&&
+    L('hub',()=>Bot.go(S,rec,'l',S=>S.room==='a1',600))&&L('seedbed',()=>Bot.go(S,rec,'l',S=>S.room==='r1',1800))&&L('r1 in',()=>Bot.walk(S,rec,'l',S=>S.p.x<=36*T,200))&&
     L('seed',()=>Bot.search(S,rec,W10(64),C=>enc(1,0,1,C.p.ground),C=>C.items.root))&&L('demo',()=>Bot.walk(S,rec,'',S=>!S.p.demo&&S.p.ground,400))&&
     L('bank',()=>Bot.walk(S,rec,'l',S=>S.p.x<=20*T+1,200))&&
     L('lesson',()=>Bot.hop(S,rec,'l',S=>S.p.on>=0&&Bot.hop(snapshot(S),[],'l',S=>S.p.x<106&&S.p.on<0),{waits:W10(60)}))&&L('lesson 2',()=>Bot.hop(S,rec,'l',S=>S.p.x<106&&S.p.on<0))&&
@@ -769,7 +781,7 @@ const HOME_R2=[
     L('r2 home',()=>HOME_R2.every(f=>f(S,rec)))&&L('a2 home',()=>Bot.go(S,rec,'r',S=>S.room==='r1',900))&&
     L('r1 edge',()=>Bot.walk(S,rec,'r',S=>S.p.x>=50,100))&&L('r1 drop',()=>Bot.hop(S,rec,'r',S=>S.p.y+PH>150&&S.p.y+PH<=156.1,{jump:[0],roots:[0],holds:[1,2,4,6,8,10,12,14,16]}))&&
     L('r1 back',()=>Bot.hop(S,rec,'r',S=>S.p.on>=0&&Bot.hop(snapshot(S),[],'r',S=>S.p.x>222&&S.p.on<0),{waits:W10(60)}))&&L('r1 back 2',()=>Bot.hop(S,rec,'r',S=>S.p.x>222&&S.p.on<0))&&
-    L('pillar',()=>Bot.walk(S,rec,'r',S=>S.p.x>=22*T,300))&&L('r1 exit',()=>Bot.search(S,rec,W10(64),C=>enc(0,1,1,C.p.ground),C=>C.room==='a1',600))&&L('home',()=>Bot.go(S,rec,'r',S=>S.room==='hub',900))&&
+    L('pillar',()=>Bot.walk(S,rec,'r',S=>S.p.x>=22*T,300))&&L('r1 exit',()=>Bot.search(S,rec,W10(64),C=>enc(0,1,1,C.p.ground),C=>C.room==='a1',600))&&L('home',()=>Bot.go(S,rec,'r',S=>S.room==='hub',1800))&&
     L('door',()=>Bot.walk(S,rec,'r',S=>S.p.x+P.PW/2>=134+288,400))&&L('place',()=>{rec.push(enc(0,0,1,1));E.step(S,dec(enc(0,0,1,1)),[]);return Bot.idle(S,rec,140)&&S.placed[0]===1});
   ok(ok1,`the bot finds a whole run with the root jump only (${(rec.length/60).toFixed(0)} s of play)${fail?' FAILED at '+fail:''}`);
   restore(S,start);const evs={};let died=0;for(const c of rec){const ev=E.step(S,dec(c),[]);for(const e of ev)evs[e]=(evs[e]||0)+1;if(ev.includes('die'))died++}

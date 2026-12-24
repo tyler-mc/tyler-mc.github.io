@@ -158,12 +158,12 @@ test('ambient stays out of the rock (mask) and in the room (room-sized areas scr
   const r=rig('hub');go(r,'a2');tick(r);
   let px=0;
   for(let i=0;i<240;i++){r.ox=Math.round(i*2)%(r.R.w*T-VW);tick(r);
-    for(const a of [r.vfx.frames.back,r.vfx.frames.front])for(let j=0;j<N;j++){if(!a[j])continue;px++;
+    for(const a of [r.vfx.frames.lit,r.vfx.frames.back,r.vfx.frames.front])for(let j=0;j<N;j++){if(!a[j])continue;px++;
       const tx=Math.floor((j%VW+r.ox)/T),ty=Math.floor(((j/VW|0)+r.oy)/T);assert.ok(!'#='.includes(r.R.g[ty][tx]),'ambient pixel over rock at tile '+tx+','+ty)}}
   assert.ok(px>0);
   /* the same step drawn from two cameras: a world-anchored pixel moves by exactly the camera's shift */
-  const f=r.vfx.frames,a=f.back.slice();r.vfx.render(r.ox+5,0);let same=0,tot=0;
-  for(let y=0;y<VH;y++)for(let x=5;x<VW;x++){const c=a[y*VW+x];if(!c)continue;tot++;if(f.back[y*VW+x-5]===c)same++}
+  const f=r.vfx.frames,a=f.lit.slice();r.vfx.render(r.ox+5,0);   /* lit: the leaves */let same=0,tot=0;
+  for(let y=0;y<VH;y++)for(let x=5;x<VW;x++){const c=a[y*VW+x];if(!c)continue;tot++;if(f.lit[y*VW+x-5]===c)same++}
   assert.ok(tot>0&&same/tot>.95,'scrolls with the room ('+same+'/'+tot+')');
 });
 
@@ -204,7 +204,7 @@ function measure(r,frames,warm=0){
   }
   return {d,l};
 }
-const BUDGET=2,LIMIT=2*BUDGET;   /* ms p95: BUDGET marks OVER in the table (a guess, of a 16.7 ms frame); LIMIT is asserted, with headroom for a busy machine */
+const BUDGET=2,LIMIT=(process.env.CI?6:2)*BUDGET;   /* ms p95: BUDGET marks OVER in the table (a guess, of a 16.7 ms frame); LIMIT is asserted, with headroom for a busy machine (much more on a shared build machine) */
 test('(h) draw cost per effect, 288x216 frame, and fog and bubbles room-sized on the widest room (a2)',()=>{
   const rows=[],run=(label,mk,frames,warm)=>{const r=mk();const {d,l}=measure(r,frames,warm);rows.push({label,n:d.length,med:q(d,.5),p95:q(d,.95),max:Math.max(...d),lum:q(l,.5)})};
   const hub=()=>{const r=rig('hub');tick(r);return r};

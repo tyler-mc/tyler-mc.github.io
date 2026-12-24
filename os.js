@@ -1182,7 +1182,7 @@ let svRet=null;
 function openSimple(){TK.open('/simple.html','Simple view','simple',viaOf());TK.discover('simple-view');closeMenu(false);svRet=document.activeElement;loadSimple();sv.hidden=false;sv.scrollTop=0;$('#svb',sv).focus()}
 function closeSimple(){sv.hidden=true;if(svRet&&document.contains(svRet))svRet.focus({preventScroll:true})}
 $('#svb',sv).addEventListener('click',closeSimple);
-addEventListener('keydown',e=>{if(e.key==='Escape'&&!sv.hidden)closeSimple()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!sv.hidden){e.preventDefault();closeSimple()}});
 
 /* ================= desktop icons ================= */
 function selIcon(b){$$('.icon.sel').forEach(x=>x.classList.remove('sel'));if(b)b.classList.add('sel')}
@@ -1997,7 +1997,11 @@ async function unrIn(){
       if(!ghost)return;ghost.remove();block=true;setTimeout(()=>{block=false},80);
       const t=document.elementsFromPoint(ev.clientX,ev.clientY).find(n=>!n.closest('.cghost'));
       if(phone)peekOff();
-      if(t===desk){const dr=desk.getBoundingClientRect();unrOut(ev.clientX-dr.left,ev.clientY-dr.top);if(phone)closeWin('trash')}};
+      if(t&&desk.contains(t)&&!t.closest('#w-trash')){
+        const dr=desk.getBoundingClientRect(),w=t.closest('.win');let x=ev.clientX-dr.left;const y=ev.clientY-dr.top;
+        if(w){const r=w.getBoundingClientRect(),l=r.left-dr.left,rt=r.right-dr.left,left=l>=112,right=desk.clientWidth-rt>=112;
+          if(left&&(!right||x-l<rt-x))x=l-56;else if(right)x=rt+56;else closeWin(w.id.slice(2))}
+        unrOut(x,y);if(phone)closeWin('trash')}};
     it.addEventListener('pointermove',mv);it.addEventListener('pointerup',up);it.addEventListener('pointercancel',up);
   });
 })();
@@ -2251,7 +2255,8 @@ function syncWake(){
   crumbleUnr();syncWallCP();
 }
 /* the game window: un-closable, fixed size, minimizable, and black until the torch is lit. The engine loads on first open */
-const GMW=288,GMH=216,QA=/[?&]qa\b/.test(location.search);
+/* ?qa opens the test hooks (window.__b, the game's dev panel), on a local server only: the live site has no way in but the game's own */
+const GMW=288,GMH=216,QA=/[?&]qa\b/.test(location.search)&&/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 let game=null,gload=null,gdk=null,homeNew=false;
 const gameSrc=()=>import('/game/engine.js');
 /* the engine's own save (tos_game): a lit torch means a reload resumes in the light */
@@ -2270,8 +2275,27 @@ function gameFit(el){
 function gameMount(el){
   if(game||gload)return;
   gload=gameSrc().then(m=>{gload=null;
-    game=m.mount($('#gm',el),{dev:QA,keyTarget:window,isActive:gameKeys,onTorch:gameTorch,onEvent:gameEvent,onFx:(n,v)=>osFx.set(n,v),look:gameLook(),onDone:()=>setTimeout(finishGame,reduce?0:900)});
-    if(!WIN.game.open||WIN.game.min)game.pause();else if(PREF(BEG_KEY,'')==='1')begSoon()}).catch(err=>{gload=null;console.error(err)});
+    game=m.mount($('#gm',el),{dev:QA,keyTarget:window,isActive:gameKeys,autoPause:true,onTorch:gameTorch,onEvent:gameEvent,onFx:(n,v)=>osFx.set(n,v),look:gameLook(),onDone:()=>setTimeout(finishGame,reduce?0:900)});
+    if(gameFs)game.setFill(true);
+    if(!WIN.game.open||WIN.game.min)game.pause();else if(PREF(BEG_KEY,'')==='1')begSoon()}).catch(err=>{gload=null;gameFail(err)});
+}
+/* the game could not load or start: lift the dark, put the window away, let the mascot out, and say so */
+function gameFail(err){
+  console.error(err);TK.track('game_error',{at:'load'});
+  gameReveal(false);
+  if(game){try{game.destroy()}catch(_){}game=null}
+  if(WIN.game&&WIN.game.open){releaseWin('game');closeWin('game')}
+  untrap();PSET(MIN_KEY,'');PSET(BEG_KEY,'');hideGBub();
+  showAlert('<span class="a1">Wake Up could not start.</span><span class="a2">Check your connection, then reload the page.</span>','Reload',()=>location.reload(),true);
+}
+/* Start Over (Wake Up Options): the save goes, and the night begins again in the same window */
+function startOver(){
+  if(gameFs)toggleFs();
+  gameLeave();osFx.clear();
+  if(game){game.destroy();game=null}
+  try{localStorage.removeItem('tos_game')}catch(_){}
+  PSET(BEG_KEY,'');closeWin('wkopts');
+  if(WIN.game&&WIN.game.open&&!WIN.game.min){focusWin('game');gameDark();gameMount(WIN.game.el)}
 }
 function gameWin(parked){
   if(!WIN.game){
@@ -2279,7 +2303,7 @@ function gameWin(parked){
       body:'<div class="gm" id="gm"></div>',
       onopen(el){gameFit(el);if(!gameLit())gameDark();gameMount(el)},
       onmin(){gameLeave();if(game)game.pause();osFx.suspend();if(PREF(MIN_KEY,'')===''){PSET(MIN_KEY,'1');PSET(BEG_KEY,'1');setTimeout(heyBub,reduce?0:380)}},
-      onrestore(el){hideGBub();if(!game&&!gload){gameFit(el);gameMount(el)}else if(game){game.resume();if(PREF(BEG_KEY,'')==='1')begSoon()}osFx.resume()}});
+      onrestore(el){hideGBub();if(!game&&!gload){gameFit(el);if(!gameLit())gameDark();gameMount(el)}else if(game){game.resume();if(PREF(BEG_KEY,'')==='1')begSoon()}osFx.resume()}});
     /* focus that lands on the window (a strip tab, a window closing) goes on to the game */
     WIN.game.el.addEventListener('focus',()=>{const r=$('.tg',WIN.game.el);if(r&&gameFront())r.focus({preventScroll:true})});
   }
@@ -2290,8 +2314,16 @@ function gameWin(parked){
 }
 function openGame(src){
   if(gameState()==='done'||suckGo)return;
+  if(!game){
+    suckGo=true;document.body.style.cursor='progress';
+    gameSrc().then(()=>{document.body.style.cursor='';suckGo=false;enterGame(src)},err=>{document.body.style.cursor='';suckGo=false;gameFail(err)});
+    return;
+  }
+  enterGame(src);
+}
+function enterGame(src){
   /* the first launch: the OS mascot is pulled into the icon first, then the window opens black */
-  if(!trapped&&!buddy.hidden){suckGo=true;suckIn(src).then(()=>{suckGo=false;openGame(src)});return}
+  if(!trapped&&!buddy.hidden){suckGo=true;suckIn(src).then(()=>{suckGo=false;enterGame(src)});return}
   if(!trapped)trapNow();
   TK.trackOnce('game_wake');gameWin();openWin('game',src);
 }
@@ -2424,9 +2456,12 @@ function openWakeOpts(){
     body:`<div class="cp2"><div class="mi-in" role="group" aria-label="Wake Up options">
   <button class="mi" role="checkbox" aria-checked="true" data-wo="snd"><span class="tk" aria-hidden="true"></span><span>Sound</span></button>
   <button class="mi" role="checkbox" aria-checked="false" data-wo="ast"><span class="tk" aria-hidden="true"></span><span>Assist (easier chases)</span></button>
+  <button class="mi" data-again><span class="tk" aria-hidden="true"></span><span>Start Over…</span></button>
  </div></div>`,
-    init(el){el.addEventListener('click',e=>{const b=e.target.closest('[data-wo]');if(!b)return;const on=b.getAttribute('aria-checked')!=='true';b.setAttribute('aria-checked',String(on));wakeOpt(b.dataset.wo,on)})},
-    onopen(el){$$('[data-wo]',el).forEach(b=>b.setAttribute('aria-checked',String(wakeOptOn(b.dataset.wo))));
+    init(el){el.addEventListener('click',e=>{const a=e.target.closest('[data-again]');
+      if(a){if(a.dataset.sure){delete a.dataset.sure;startOver()}else{a.dataset.sure='1';a.lastElementChild.textContent='Erase this game? Click again'}return}
+      const b=e.target.closest('[data-wo]');if(!b)return;const on=b.getAttribute('aria-checked')!=='true';b.setAttribute('aria-checked',String(on));wakeOpt(b.dataset.wo,on)})},
+    onopen(el){const a=$('[data-again]',el);delete a.dataset.sure;a.lastElementChild.textContent='Start Over…';$$('[data-wo]',el).forEach(b=>b.setAttribute('aria-checked',String(wakeOptOn(b.dataset.wo))));
       el.style.left=Math.max(8,Math.round((desk.clientWidth-el.offsetWidth)/2))+'px';el.style.top=Math.max(16,Math.round((desk.clientHeight-el.offsetHeight)/2-24))+'px'}});
   openWin('wkopts',$('#mbar [data-menu="wakeup"]'));
 }
@@ -3035,7 +3070,7 @@ document.addEventListener('pointerdown',e=>{if(curMenu&&!menuEl.contains(e.targe
 /* ================= alert ================= */
 const alertW=$('#alertw');let alertRet=null;
 const alC=$('#alc').getContext('2d');
-let alertOk=null;function showAlert(txt,btn,ok){closeMenu(false);alertRet=document.activeElement;const at=$('#alt');if(typeof txt==='string')at.innerHTML=txt;else at.textContent='You planted 100 seeds.';$('#alok').textContent=typeof btn==='string'?btn:'OK';alertOk=typeof ok==='function'?ok:null;drawBuddy(alC,{f:'idle',blink:0,dir:[0,-1],happy:1,stage:4,hop:0});alertW.hidden=false;$('#alok').focus();BS.stage=4;play([[{f:'squash',happy:1},60],[{f:'stretch',hop:3},60],[{hop:6},90],[{f:'idle',hop:3},60],[{f:'squash',hop:0},60],[{f:'idle'},240],[{happy:0},0]])}
+let alertOk=null;function showAlert(txt,btn,ok,sad){closeMenu(false);alertRet=document.activeElement;const at=$('#alt');if(typeof txt==='string')at.innerHTML=txt;else at.textContent='You planted 100 seeds.';$('#alok').textContent=typeof btn==='string'?btn:'OK';alertOk=typeof ok==='function'?ok:null;drawBuddy(alC,{f:'idle',blink:0,dir:[0,-1],happy:sad?0:1,stage:4,hop:0});alertW.hidden=false;$('#alok').focus();if(sad)return;BS.stage=4;play([[{f:'squash',happy:1},60],[{f:'stretch',hop:3},60],[{hop:6},90],[{f:'idle',hop:3},60],[{f:'squash',hop:0},60],[{f:'idle'},240],[{happy:0},0]])}
 function hideAlert(){alertW.hidden=true;stage();const f=alertOk;alertOk=null;if(alertRet&&document.contains(alertRet))alertRet.focus({preventScroll:true});if(f)f()}
 $('#alok').addEventListener('click',hideAlert);
 alertW.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();$('#alok').focus()}if(e.key==='Enter'){e.preventDefault();hideAlert()}});
@@ -3048,10 +3083,11 @@ addEventListener('keydown',e=>{if(GKEY.test(e.code)&&gameKeys()&&!WIN.game.el.co
 document.addEventListener('keydown',e=>{
   if(bootOn){finishBoot();return}
   if(e.key==='Escape'){
-    if(!alertW.hidden){hideAlert();return}
-    if(curMenu){closeMenu(true);return}
-    if(gameFs&&topId==='game'){toggleFs();return}
-    if(topId){closeWin(topId);return}
+    /* preventDefault says the key is spent (the game pauses on an Escape nothing else wanted) */
+    if(!alertW.hidden){e.preventDefault();hideAlert();return}
+    if(curMenu){e.preventDefault();closeMenu(true);return}
+    if(gameFs&&topId==='game'){e.preventDefault();toggleFs();return}
+    if(topId){if(topId!=='game')e.preventDefault();closeWin(topId);return}
   }
   if(!alertW.hidden||gameFront())return;
   if((e.key==='c'||e.key==='C')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))showAlert();
@@ -3122,7 +3158,7 @@ addEventListener('resize',()=>{for(const k in WIN)if(WIN[k].open&&!WIN[k].min)cl
 let wsz='';new ResizeObserver(()=>{const k=desk.clientWidth+'x'+desk.clientHeight;if(k===wsz)return;wsz=k;clearTimeout(rzT);rzT=setTimeout(buildWall,wall.width?120:0)}).observe(desk);
 
 paintMarks();stage();renderStrip();updInd();BS.mask=PREF(MASK_KEY,'0')==='1'?1:0;bRender();syncSkull();syncWake();runBoot();
-if(/[?&]qa\b/.test(location.search))window.__b={setHat,setWall,ssStart,ssStop,makeHeap,sowHeap,dance,wither,get compost(){return compost},get bin(){return bin},get unr(){return unr},setMask,syncSkull,vxCollect,get crash(){return crash},unrOut,unrIn,unrOpen,unrTryAgain,binFeed,mawEat,get BS(){return BS},toCompost,trashDive,sproutFate,set80,show404,get v80on(){return v80on},plant,plants,sprout,bloom,eat,crumble,bubbleP:v=>{BUBBLE_P=v},get perch(){return perch},ditherIn,clearDither,get bubbles(){return speakN},dropBuddy,hopOnto,logoClick,discoveryClick,get logoN(){return logoN},get ST(){return ST},get endingDone(){return endingDone},plant:plant,showAlert,openWin,closeWin,setView,get carry(){return carry},get seeds(){return seeds},get top(){return topId},
+if(QA)window.__b={setHat,setWall,ssStart,ssStop,makeHeap,sowHeap,dance,wither,get compost(){return compost},get bin(){return bin},get unr(){return unr},setMask,syncSkull,vxCollect,get crash(){return crash},unrOut,unrIn,unrOpen,unrTryAgain,binFeed,mawEat,get BS(){return BS},toCompost,trashDive,sproutFate,set80,show404,get v80on(){return v80on},plant,plants,sprout,bloom,eat,crumble,bubbleP:v=>{BUBBLE_P=v},get perch(){return perch},ditherIn,clearDither,get bubbles(){return speakN},dropBuddy,hopOnto,logoClick,discoveryClick,get logoN(){return logoN},get ST(){return ST},get endingDone(){return endingDone},plant:plant,showAlert,openWin,closeWin,setView,get carry(){return carry},get seeds(){return seeds},get top(){return topId},
   /* Wake Up: unlock the icon without the crash, let the game window be closed, or forget the unlock (reload after) */
   wake(){if(unr.on)unrReset();if(WIN.crash.open)closeWin('crash');if(PREF(GAME_KEY,'')==='')PSET(GAME_KEY,'on');addWakeIcon(true);crumbleUnr();wakeNew=false;wakePulse()},
   releaseGame:()=>releaseWin('game'),unwake:()=>{PSET(GAME_KEY,'');PSET(SEED_KEY,'');PSET(SCORCH_KEY,'');scorchApply(0);delete fxLv.scorch;PSET(TRAP_KEY,'');PSET(MIN_KEY,'');PSET(BEG_KEY,'')},openGame,

@@ -49,7 +49,7 @@ const LIST=[R_hub,R_r1,R_r2,R_r3,R_r4,R_r5,R_a1,R_a2,R_a3,R_a4,R_a5,R_b1,R_b2,R_
 /* rooms:end */
 
 export const ORDER=LIST.map(r=>r.id);
-export const AMB={hub:1,roots:.4,flood:.45,molten:.35,crystals:.6};   /* Molten is darker: the lava crest, the embers and his own light carry it; Crystals is the brightest spoke */
+export const AMB={hub:1,roots:.66,flood:.66,molten:.66,crystals:.7};   /* bright enough that outlines read; Crystals is the brightest spoke */
 export const ROOMS={};
 
 export function parse(src){
@@ -153,16 +153,16 @@ export const NEXT=[
   {need:'item:root',room:'r1',tile:[23,15]},
   {need:'piece:roots',room:'r5',tile:[8,15]},
   {need:'placed:roots',room:'hub',tile:[36,10]},
-  {need:'item:board',room:'f1',tile:[8,15]},
+  {need:'item:board',room:'room1',tile:[11,11]},
   {need:'piece:flood',room:'b10',tile:[64,26]},
   {need:'placed:flood',room:'hub',tile:[36,10]},   /* setting it opens the way down to Molten (the funnel's seal) */
-  /* Molten: the heat-forged board on the bank of Steam Lake's lane, the claws at the bottom of Cinder Pit, the fragment in Geyser Core */
-  {need:'item:forged',room:'m3',tile:[22,9]},
+  /* Molten: the heat-forged board past the lava pool east of Ember Ridge, the claws at the bottom of Cinder Pit, the fragment in Geyser Core */
+  {need:'item:forged',room:'m12',tile:[43,11]},
   {need:'item:claws',room:'m6',tile:[20,16]},
   {need:'piece:molten',room:'m11',tile:[4,9]},
   {need:'placed:molten',room:'hub',tile:[36,10]},   /* setting it opens the plug, the way up into Crystals */
   /* Crystals: the Undo item in the doorway of Shard Steps' vault */
-  {need:'item:undo',room:'k2',tile:[16,10]},
+  {need:'item:undo',room:'k2',tile:[17,10]},
   /* the Crystals fragment on its pedestal in Delete Core, the top of the tower */
-  {need:'piece:crystals',room:'k10',tile:[24,16]},
+  {need:'piece:crystals',room:'k9',tile:[19,6]},
 ];
