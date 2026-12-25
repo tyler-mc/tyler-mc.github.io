@@ -91,21 +91,30 @@ export function crackedTile(ctx,S,R,P,tx,ty,x,y,t,reduce){
 }
 
 /* ---------- vines ---------- */
-const VC={stem:'#3d7a2c',stemD:'#24481a',leaf:'#69a83c',pet:'#f0907a',petL:'#ffd0b8',petD:'#b4504a',core:'#ffd94a',dry:'#6b5a3a',dryD:'#3e3222'};
+const VC={k:'#16240f',stem:'#4f9a34',stemD:'#2a5a1e',leaf:'#7cc24a',leafD:'#3d7a2c',pet:'#f0907a',petL:'#ffd0b8',petD:'#b4504a',core:'#ffd94a',dry:'#6b5a3a',dryD:'#3e3222'};
+const DARK=new Set([VC.stemD,VC.petD,VC.leafD]);
+/* a leaf off the stem, authored growing right from its lower left; a bloom seen from the side, opening in 3 steps: bud, half, open (the open one's top row of
+   petals is the foothold, VINE.w px wide). They mirror to the side the wall is not on */
+const LEAFS=['..Ll.','.LLld','dLld.','.dd..'],BLOOM=[
+  ['....pp....','...pLLp...','...dppd...','....gg....'],
+  ['...o......','..pLLpLp..','..dpppppd.','...dddd...','....gg....'],
+  ['..P.oo.P..','LLpLLLLpLL','dppLppLppd','.ddpppppd.','...gGGg...']];
+const VP={k:VC.k,L:VC.petL,p:VC.pet,P:VC.petL,d:VC.petD,o:VC.core,g:VC.stemD,G:VC.stem},LP={L:VC.leaf,l:VC.stem,d:VC.leafD};
 /* after the light pass, like the enemies, so his footholds always read. A stem up the wall face from its base, a curled
-   growing tip, a leaf every 6 px; each flower a flat bloom VINE.w px out from the wall (its top row is the foothold).
-   In its last VINE.fade frames it browns and dithers away */
+   growing tip, leaves on it by turns; each flower opens as the tip passes it. In its last VINE.fade frames it browns and dithers away */
 export function drawVines(ctx,S,ox,oy,t,reduce){
   for(const v of S.vines||[]){
     const left=VINE.life-v.t,wk=left<VINE.fade?1-left/VINE.fade:0,s=v.s,fx=Math.round(v.fx)-ox,by=Math.round(v.by)-oy,len=Math.round(v.len);
-    const put=(x,y,c)=>{if(x<0||y<0||x>=VW||y>=VH||(wk&&bay(x+1,y)<wk))return;ctx.fillStyle=wk>.4&&c!==INK?(c===VC.stemD||c===VC.petD?VC.dryD:VC.dry):c;ctx.fillRect(x,y,1,1)};
-    const sx=s>0?fx-2:fx;
-    for(let j=0;j<=len;j++){const w=(reduce?0:Math.round(Math.sin((v.by-j)*.35)*.6)),x=sx+w;put(x,by-j,VC.stem);put(x+1,by-j,VC.stemD);
-      if(j%6===3){const lx=s>0?x-1:x+2;put(lx,by-j,VC.leaf);put(lx+(s>0?-1:1),by-j-1,VC.leaf)}}
-    if(len<v.max-.5){const tx=sx-(s>0?1:-1);put(tx,by-len-1,VC.leaf);put(tx-(s>0?1:-1),by-len,VC.leaf)}   /* the growing tip curls */
-    for(const f of flowers(v)){const x=Math.round(f.x)-ox,y=Math.round(f.y)-oy;
-      for(let i=0;i<VINE.w;i++){put(x+i,y,i===0||i===VINE.w-1?VC.petD:(i&1)?VC.pet:VC.petL);put(x+i,y+1,(i&1)?VC.petD:VC.pet)}
-      put(x+(s>0?VINE.w-3:2),y+2,VC.stemD);const cx=x+(VINE.w>>1);put(cx,y-1,VC.core);put(cx-1,y-1,VC.pet)}
+    const put=(x,y,c)=>{if(x<0||y<0||x>=VW||y>=VH||(wk&&bay(x+1,y)<wk))return;ctx.fillStyle=wk>.4&&c!==VC.k?(DARK.has(c)?VC.dryD:VC.dry):c;ctx.fillRect(x,y,1,1)};
+    const art=(rows,x,y,pal,flip)=>rows.forEach((r,j)=>{for(let i=0;i<r.length;i++){const c=r[flip?r.length-1-i:i];if(c!=='.')put(x+i,y+j,pal[c])}});
+    const sx=s>0?fx-2:fx,sway=j=>reduce?0:Math.round(Math.sin((v.by-j)*.3+v.x)*.6);
+    for(let j=0;j<=len;j++){const x=sx+sway(j);put(x-1,by-j,VC.k);put(x+2,by-j,VC.k)}
+    for(let j=0;j<=len;j++){const x=sx+sway(j);put(x,by-j,s>0?VC.stem:VC.stemD);put(x+1,by-j,s>0?VC.stemD:VC.stem)}
+    for(let j=5;j<len-2;j+=8){const x=sx+sway(j),o=(j>>3)&1;art(LEAFS,s>0?x-4-o:x+1+o,by-j-3,LP,s>0)}
+    if(len<v.max-.5){const x=sx-(s>0?1:-2);for(const [a,b,c] of [[0,-1,VC.leaf],[-s,-2,VC.leaf],[-2*s,-1,VC.leaf],[-2*s,0,VC.stem]])put(x+a,by-len+b,c)}   /* the growing tip curls over */
+    flowers(v).forEach((f,i)=>{const x=Math.round(f.x)-ox,y=Math.round(f.y)-oy,age=reduce?99:(v.len-(i+1)*VINE.gap)*VINE.grow/VINE.len,k=v.len>=v.max?2:age<4?0:age<9?1:2,B=BLOOM[k];
+      art(B,x,y-1,VP,s<0);
+      if(k===2)for(const [a,b] of [[0,2],[1,3],[2,3],[7,3],[8,3],[9,2],[3,4],[4,4],[5,4],[6,4]])put(x+a,y+b,VC.k)});
   }
 }
 
@@ -127,8 +136,8 @@ export function drawRubble(ctx,rb,S,P,ox,oy){
 
 /* ---------- the claws: pickup and HUD ---------- */
 /* a green claw glove: three hooked claws over a vine cuff (yellow tips: a pickup) */
-const CLAWS=['.k..k..k.','kYk.kYk.k','kGk.kGkYk','kGGkkGGGk','kGGGGGGGk','.kVVVVVk.','.kvVvVvk.','..kkkkk..'];
-const CLAWS_P={k:INK,Y:'#FFD94A',G:'#69a83c',V:'#3d7a2c',v:'#24481a'};
+export const CLAWS=['.k..k..k.','kYk.kYk.k','kGk.kGkYk','kGGkkGGGk','kGGGGGGGk','.kVVVVVk.','.kvVvVvk.','..kkkkk..'];
+export const CLAWS_P={k:INK,Y:'#FFD94A',G:'#69a83c',V:'#3d7a2c',v:'#24481a'};
 const CLAW_HUD=['k.k.k','YkYkY','GGGGG','.VVV.'];
 function blit(ctx,rows,x,y,pal){for(let j=0;j<rows.length;j++)for(let i=0;i<rows[j].length;i++){const c=rows[j][i];if(c!=='.')px(ctx,x+i,y+j,pal[c])}}
 export function clawsItem(ctx,x,y,t){const b=Math.round(Math.sin(t*.06)*1.5);blit(ctx,CLAWS,x+1,y+2+b,CLAWS_P);if((t>>3)%5===0)px(ctx,x+2+((t>>3)%3)*3,y-1+b,'#fff')}

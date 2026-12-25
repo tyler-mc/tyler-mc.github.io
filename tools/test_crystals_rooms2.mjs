@@ -11,7 +11,6 @@ const E=await import(G+'engine.js');
 const {ROOMS,ORDER,CHASES,NEXT,AMB,parse,roomAtTile,perchOf}=await import(G+'rooms/index.js');
 const {VINE}=await import(G+'claws.js');
 const CR=await import(G+'crystals.js');
-const EC=await import(G+'echo.js');
 const SW=await import(G+'sweep.js');
 const CH=await import(G+'chases.js');
 const FMT=await import(G+'dev/roomfmt.js');
@@ -33,7 +32,7 @@ const on=(id,f)=>S=>S.room===id&&f(S);
 
 /* enc/dec and the bots per room are in tools/crystals_reach.mjs, shared with tools/test_crystals_chain.mjs */
 const RK=await import('./crystals_reach.mjs'),{explore}=await import('./explore.mjs'),RD=await import('./roomdata.mjs');
-const {enc,dec,Bot,k7trick,k7chamber,k8,SPRING,RUNES}=RK;
+const {enc,dec,Bot,k7trick,k7roof,k8,PANE}=RK;
 const SRC={};for(const id of IDS)SRC[id]=(await import(G+`rooms/crystals_${id}.js`)).default;
 /* a lock needs its tool: with it a way is found, without it none is (evidence) */
 function needs(label,make,goal,without,o={}){
@@ -44,7 +43,7 @@ function needs(label,make,goal,without,o={}){
 const but=(...ks)=>{const o={...ALL};for(const k of ks)delete o[k];return o};
 /* the floor under an opening in a room's bottom edge: where he stands as he comes in from below */
 const entry=(id,items)=>{const R=ROOMS[id],hole=[...R.g[R.h-1]].map((c,x)=>c==='.'?x:-1).filter(x=>x>=0&&R.g[R.h-2][x]==='.'),x=hole[hole.length-1]+2;return playState(id,x*T,(R.h-2)*T-PH,items)};
-const latchAll=S=>{for(const id of ORDER){const R=ROOMS[id];if(R.gates.length)S.latch[id]=1;for(const l of R.locks)S.latch[id+':D:'+l.id]=1;for(const r of R.rx)S.latch[CR.rxKey(R,r.tx,r.ty)]=1}};
+const latchAll=S=>{for(const id of ORDER){const R=ROOMS[id];for(const g of R.gates)S.latch[CR.gateKey(R,g.id)]=1;for(const l of R.locks)S.latch[CR.lockKey(R,l.id)]=S.latch[CR.throughKey(R,l.id)]=1;for(const r of R.rx)S.latch[CR.rxKey(R,r.tx,r.ty)]=1}};
 const TIMES={},REC={};
 
 /* ---------------- layout ---------------- */
@@ -61,7 +60,7 @@ if(want('layout')){
   /* the drop hatch (cols 18-20): Q at row h-2 with row h-1 open, so his box is clear of it at the seam; the slot over it */
   const hatch=R=>[18,19,20].every(x=>R.g[R.h-2][x]==='Q'&&R.g[R.h-1][x]==='.'),slot=R=>[18,19,20].every(x=>R.g[0][x]==='.');
   ok(hatch(ROOMS.k10)&&slot(ROOMS.k9)&&hatch(ROOMS.k7)&&slot(ROOMS.k6)&&hatch(ROOMS.k6),'the drop column (cols 18-20): K10 hatch -> K9 slot; K7 hatch -> K6 slot; K6 hatch -> K5 (Q at row h-2, row h-1 open)');
-  ok(!hatch(ROOMS.k8)&&!slot(ROOMS.k8)&&!hatch(ROOMS.k9)&&[18,19,20].every(x=>ROOMS.k7.g[0][x]==='#'),'(deviation) K8 has no hatch and no slot: its moat and its pit need the full width; the chase leaves K9 by its floor hole and K8 by the contract hole');
+  ok(!hatch(ROOMS.k8)&&!slot(ROOMS.k8)&&!hatch(ROOMS.k9)&&[18,19,20].every(x=>ROOMS.k7.g[0][x]==='#'),'(deviation) K8 has no hatch and no slot; the chase leaves K9 by its floor hole and K8 by the contract hole');
   let clash=0;for(const R of RM)for(let y=0;y<R.h;y++)for(let x=0;x<R.w;x++)if(roomAtTile(R.at[0]+x,R.at[1]+y)!==R)clash++;
   ok(!clash,'no overlap with any room');
   let bad=[];for(const R of RM){const sides=[];for(let y=0;y<R.h;y++){sides.push([-1,y,0,y]);sides.push([R.w,y,R.w-1,y])}for(let x=0;x<R.w;x++){sides.push([x,-1,x,0]);sides.push([x,R.h,x,R.h-1])}
@@ -75,18 +74,17 @@ if(want('layout')){
   const pr=FMT.problems(all).filter(p=>IDS.includes(p.id));ok(!pr.length,`the editor's checks find nothing in K6-K10${pr.length?': '+pr.slice(0,3).map(p=>p.id+' '+p.msg).join('; '):''}`);
   const blk=/\/\* rooms:begin[^\n]*\*\/\n([\s\S]*?)\/\* rooms:end \*\//.exec(fs.readFileSync(new URL('rooms/index.js',G),'utf8'))[1];
   ok(IDS.every(id=>new RegExp(`import R_${id} from '\\./crystals_${id}\\.js';\\n`).test(blk))&&blk.includes(IDS.map(id=>'R_'+id).join(','))&&ORDER.indexOf('k10')<ORDER.indexOf('f1')&&ORDER.indexOf('k6')>ORDER.indexOf('m11'),"the registry lists crystals_k6.js .. crystals_k10.js between m11 and f1, in the dev server's format");
-  const K9=ROOMS.k9;ok(RM.every(R=>R.torches.length>=1)&&K9.perches.length===1&&K9.erase===.6&&!K9.spawns.length&&!K9.crys.length&&!K9.g.some(r=>/[LQ]/.test(r)),'every room has a torch; K9 has the seat, the dissolved corners (erase .6), no creature, no lava, no shard');
-  const th=[];K9.g.forEach((r,y)=>[...r].forEach((c,x)=>{if(c==='^')th.push(x+','+y)}));const guard=th.filter(t=>/^1,([5-9]|1[0-3])$/.test(t));ok(th.length===guard.length&&guard.length===9,`K9, the calm room, has no hazard where he goes: only the thorns up the west wall (col 1, rows 5-13), which keep the claws from climbing to the fragment and skipping K10${th.length!==guard.length?': others at '+th.filter(t=>!guard.includes(t)).join(' '):''}`);
+  const K9=ROOMS.k9;ok(RM.every(R=>R.torches.length>=1)&&K9.perches.length===1&&K9.erase===.6&&!K9.spawns.length&&!K9.crys.length&&!K9.g.some(r=>/[L^]/.test(r)),'every room has a torch; K9, the calm room, has the seat, the dissolved corners (erase .6), and no creature, lava or thorn');
+  { /* the fragment's cell: from beside the fragment, air reaches only the slot under K10's hatch (glass, rock and all that is solid shut) */
+    const S=playState('k9',2*T,17*T-PH,ALL),f=K9.pedestals[0],seen=new Set([f.tx+','+f.ty]),q=[[f.tx,f.ty]],out=new Set();while(q.length){const [x,y]=q.pop();for(const [a,b] of [[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){if(b<0){out.add(a);continue}if(b>=K9.h||a<0||a>=K9.w){out.add('?');continue}const k=a+','+b;if(!seen.has(k)&&!E.solid(S,K9,a,b)){seen.add(k);q.push([a,b])}}}
+    ok([...out].sort().join()==='18,19,20',`K9: the fragment's cell is sealed; its only way in is the slot under K10's hatch (openings: ${[...out].join(' ')}; ${seen.size} tiles of air)`)}
   const [FR]=RD.pieceAt('crystals'),peds=IDS.filter(id=>ROOMS[id].pedestals.length);ok(peds.length===1&&FR&&peds[0]===FR.id,`one pedestal in the upper tower, the Crystals fragment's (${peds.join(' ')})`);
   const ped=ROOMS[FR.id].pedestals;
   const nx=NEXT.find(n=>n.need==='piece:crystals');ok(nx&&nx.room===FR.id&&nx.tile[0]===ped[0].tx&&nx.tile[1]===ped[0].ty&&NEXT.findIndex(n=>n.need==='piece:crystals')>NEXT.findIndex(n=>n.need==='item:undo'),'the stuck hint points at the pedestal, after the Undo item');
-  const K8=ROOMS.k8;ok(K8.rx.length===4&&K8.rx.every(r=>r.id==='v')&&K8.locks.length===5&&K8.locks.every(l=>l.id==='v')&&K8.plates.length===1&&K8.gates.length>0&&K8.spawns.some(s=>s.k==='H'),'K8: four receivers and the vault door (one lock id v), a plate, its gate and a crab to hold it');
-  /* cross-lighting: with every switch fallen, the cracked wall drilled and the gate open, each drifter lights only its own receiver */
-  { const S=playState('k8',37*T,17*T-PH,ALL);S.cr.q={};for(let y=0;y<K8.h;y++)for(let x=0;x<K8.w;x++)if(K8.g[y][x]==='Q')S.cr.q[x+','+y]=999;S.drilled=[];K8.g.forEach((r,y)=>[...r].forEach((c,x)=>{if(c==='X')S.drilled.push([x,y])}));S.gate=1;
-    const lit=S.ens.filter(e=>e.k==='prism').map(e=>{const b=CR.beamSeg(S,K8,e);return [Math.floor(e.x/T),b&&b.rx?b.rx.join(','):null]});
-    ok(lit.length===4&&lit.every(([x,r])=>K8.rx.some(q=>q.tx===x&&r===x+','+q.ty)),`K8: each drifter lights exactly its own receiver (${lit.map(([x,r])=>x+'->'+r).join(', ')})`);
-    const S0=playState('k8',37*T,17*T-PH,ALL),z=S0.ens.filter(e=>e.k==='prism').map(e=>CR.beamSeg(S0,K8,e));
-    ok(z.every(b=>!b||!b.rx),'...and before any lock is solved none of them reaches a receiver')}
+  const K8=ROOMS.k8,Y8=K8.crys.filter(c=>c.k==='Y'),ln=K8.gates.find(g=>g.ty===Y8[0].ty);
+  ok(K8.rx.length===1&&Y8.length===1&&K8.plates.length===1&&K8.locks.length&&K8.locks.every(l=>l.id===K8.rx[0].id)&&K8.gates.every(g=>g.id===K8.plates[0].id)&&!K8.spawns.length,'K8: one plate, one lens behind a gate, one ring, the vault door; no creature');
+  { const S=playState('k8',30*T,14*T-PH,ALL),b=()=>CR.beamSeg(S,K8,S.ens.find(e=>e.k==='prism')),z=b();S.cr.g={[ln.id]:1};const o=b(),P=K8.plates[0];
+    ok((!z||!z.rx)&&o&&o.rx&&o.rx.join()===K8.rx[0].tx+','+K8.rx[0].ty&&P.ty*T+8-(o.y0)<PH&&o.y0>(P.ty+1)*T-PH+3,'K8: shut, the lens lights nothing; open, its beam crosses the pit through whoever stands on the plate, to the ring')}
 }
 
 /* ---------------- K6 Prism Gallery: his exit's lock is lit as he arrives; the climb takes more than one tool ---------------- */
@@ -100,63 +98,71 @@ if(want('k6')){
   needs('K6 takes two tools (CL4)',it=>entry('k6',it),on('k7',S=>S.p.ground),[{},{root:1},{board:1},{claws:1}],{stay:['k6','k7']});
 }
 
-/* ---------------- K7 Atrium: the shard wall, a springboard of shards under the trapdoor, the Echo ---------------- */
+/* ---------------- K7 Atrium: a glass step under a trapdoor, a lens and its ring, Undo ---------------- */
 console.log('K7 Atrium');
-/* SPRING, k7chamber, k7trick, k7Bot: tools/crystals_reach.mjs */
-const wallTop=it=>playState('k7',(SPRING.wall-1)*T,SPRING.wallRow*T-PH,it),opened=S=>{for(const r of ROOMS.k7.rx)S.latch[CR.rxKey(ROOMS.k7,r.tx,r.ty)]=1;S.latch['k7:D:x']=1;return S};
-const springQ=()=>{const o={};for(let x=SPRING.x;ROOMS.k7.g[SPRING.row][x]==='Q';x--)o[x+','+SPRING.row]=999;for(let x=SPRING.x;ROOMS.k7.g[SPRING.row][x]==='Q';x++)o[x+','+SPRING.row]=999;return o};
+/* PANE, k7roof, k7trick, k7Bot: tools/crystals_reach.mjs */
+const floor7=(it,x=PANE.x+PANE.w+2)=>playState('k7',x*T,PANE.floor*T-PH,it),opened=S=>{for(const r of ROOMS.k7.rx)S.latch[CR.rxKey(ROOMS.k7,r.tx,r.ty)]=1;S.latch['k7:D:x']=1;return S};
+const broken=S=>{S.cr.q={};for(let i=0;i<PANE.w;i++)S.cr.q[(PANE.x+i)+','+PANE.row]=999;return S};
 if(want('k7')){
-  const R=ROOMS.k7,rx=R.rx[0],Y=R.crys.find(c=>c.k==='Y'&&c.tx===rx.tx);
-  ok(Y&&Y.aim==='u'&&Y.ty>SPRING.row&&rx.ty<SPRING.row&&R.locks.length&&R.locks.every(l=>l.id===rx.id&&l.ty<=rx.ty)&&R.echo,
-    `the springboard is shards at (${SPRING.x},${SPRING.row}); a drifter under it aims up through it at the receiver (${rx.tx},${rx.ty}) that opens the trapdoor; the Echo is here`);
-  /* the bot with Undo, from the entry, with the Echo behind him */
+  const R=ROOMS.k7,rx=R.rx[0],Y=R.crys.find(c=>c.k==='Y');
+  ok(Y&&Y.aim==='r'&&Y.ty===PANE.row&&rx.ty===PANE.row&&Y.tx<PANE.x&&rx.tx>PANE.x&&PANE.w>=2&&R.locks.every(l=>l.id===rx.id&&l.ty<PANE.row&&l.tx>=PANE.x&&l.tx<PANE.x+PANE.w)&&R.brief&&R.brief[rx.id],
+    `one glass step (${PANE.w} tiles, row ${PANE.row}) under the trapdoor, between a lens and its ring on the same row; the ring forgets (brief)`);
+  ok((PANE.floor-R.locks[0].ty)*T-PH/2-T>70.1&&(PANE.floor-R.locks[0].ty)*T>70.1+T,`by the numbers: his highest jump (the root's double jump) lifts his feet 70.1 px; the roof is ${(PANE.floor-R.locks[0].ty)*T} px over the chamber floor, and even his middle stays under the trapdoor, so no claw reaches the rock beside it`);
+  const wall=(x,y)=>'QRYD'.includes(R.g[y][x])&&R.g[y][x]!=='D';let slick=true;for(let y=R.locks[0].ty+1;y<PANE.floor;y++){let a=PANE.x+PANE.w;while(R.g[y][a]==='.'||R.g[y][a]==='T')a++;if(!wall(PANE.x-1,y)||!wall(a,y))slick=false}
+  ok(slick,'the chamber is walled in glass from its floor to its roof: claws do not hold');
+  /* the bot with Undo, from the entry */
   const S=entry('k7',{...ALL,undo:1});run(S,3,I());const B=Bot(S);const {k0,tr}=RK.k7Bot(B);
   TIMES.k7=B.rec.length;
-  ok(B.ok&&tr.latched&&tr.gone&&tr.steps>0,`by bot with Undo: up to the shard wall, the springboard (it falls; the beam behind it latches the trapdoor's receiver while he waits on the wall), a rewind of ${tr.steps} steps puts him back on the whole springboard, the trapdoor stays open (latched), up into K8: ${sec(B.rec.length)} s${B.ok?'':' '+B.log.join('; ')}`);
+  ok(B.ok&&tr.latched&&tr.gone&&tr.steps>0&&tr.whole,`by bot with Undo: up to the chamber, onto the glass; it breaks, the beam crosses and the trapdoor opens (${tr.wait} frames after he lands); one press of Undo mends the glass, the trapdoor stays open, and he goes up into K8: ${sec(B.rec.length)} s${B.ok?'':' '+B.log.join('; ')}`);
   if(B.ok)REC.k7={rec:B.rec.slice(),k0};
-  /* the same trick without Undo: he is under an open trapdoor with no springboard */
-  const N=entry('k7',ALL);run(N,3,I());const NB=Bot(N);for(const c of B.rec.slice(0,k0))if(!NB.play([dec(c)]))break;
-  const tn=k7trick(NB);ok(NB.ok&&tn.latched&&tn.gone,'without Undo the same play leaves the trapdoor open and the springboard gone');
+  /* the same trick without Undo: he is under an open trapdoor with no step */
+  const N=floor7(ALL);run(N,3,I());const NB=Bot(N),tn=k7trick(NB);ok(NB.ok&&tn.latched&&tn.gone,'without Undo the same play leaves the trapdoor open and the step gone');
   if(QUICK)note('(QUICK) skipped: no way up without the rewind');
-  else{const w=explore(opened(wallTop(ALL)),k7chamber('k7'),{iters:60000,stay:['k7']}),G0=opened(wallTop(ALL));G0.cr.q=springQ();const g=explore(G0,k7chamber('k7'),{iters:60000,stay:['k7']});
-    ok(w.found&&!g.found,`K7 takes Undo: with the trapdoor open and the springboard whole he reaches the chamber (${w.found?sec(w.frames)+' s':'NOT FOUND'}); with it gone no way is found (evidence: ${g.cells} cells)${g.found?' LEAK '+sec(g.frames)+' s':''}`)}
-  /* the recovery without Undo: the latch is anchored, so leaving and coming back (the springboard returns with the room) works */
-  { const S=opened(wallTop(ALL));S.cr.q=springQ();E.enterRoom(S,'k7',{x:(SPRING.wall-1)*T,y:SPRING.wallRow*T-PH});ok(E.solid(S,R,SPRING.x,SPRING.row)&&!E.solid(S,R,R.locks[0].tx,R.locks[0].ty),'(the non-Undo alternative, reported) re-entering the room brings the springboard back and the trapdoor stays open')}
+  else{const w=explore(opened(floor7(ALL)),k7roof,{iters:60000,stay:['k7']});let cells=0,leak=null;
+    for(const [n,mk] of [['the trapdoor open and the step gone',()=>broken(opened(floor7(ALL)))],['nothing done yet',()=>floor7(ALL)]])for(let seed=7;seed<11;seed++){const g=explore(mk(),k7roof,{iters:50000,stay:['k7','k6'],seed});cells=Math.max(cells,g.cells);if(g.found)leak=n+', seed '+seed+', '+sec(g.frames)+' s'}
+    ok(w.found&&!leak,`K7 takes Undo: with the trapdoor open and the step whole he reaches the roof (${w.found?sec(w.frames)+' s':'NOT FOUND'}); without Undo no way is found, from the start or with the step gone, 4 seeds each (evidence: up to ${cells} cells)${leak?' LEAK '+leak:''}`)}
+  { /* leaving, or dying, is no way round it; and once he has been through, it is open for good */
+    const lk=S=>!!S.latch['k7:D:x'],P=broken(opened(floor7(ALL)));E.enterRoom(P,'k7',{x:P.p.x,y:P.p.y});const a=!lk(P)&&RK.paneWhole(P);
+    const V=opened(floor7({...ALL,undo:1}));V.p.x=PANE.x*T+9;V.p.y=R.locks[0].ty*T-10;V.p.vy=-2;run(V,4,I());const inn=lk(V);E.enterRoom(V,'k7',{x:30*T,y:PANE.floor*T-PH});
+    ok(a&&inn&&lk(V),'coming back in before he has been through the trapdoor finds the step whole and the trapdoor shut again (no way round Undo); after it, the trapdoor stays open')}
 }
 
-/* ---------------- K8 Vault Gate: four runes open the vault door under the exit ---------------- */
+/* ---------------- K8 Vault Gate: his shadow stands where he cannot ---------------- */
 console.log('K8 Vault Gate');
 if(want('k8')){
-  const R=ROOMS.k8,S=entry('k8',{...ALL,undo:1});run(S,3,I());const B=Bot(S),lit=()=>Object.values(RUNES).filter(k=>S.latch[k]).length,shut=()=>R.locks.every(l=>E.solid(S,R,l.tx,l.ty));
-  for(const [n,how] of [['corner','drilled open with the claws, the drifter behind it lights it'],['pit','over the thorn pit, its switch'],['moat','over the lava, the walled-off bank and its switch']]){const n0=B.rec.length;RK.k8Rune(B,n);ok(B.ok&&S.latch[RUNES[n]],`the ${n} rune (${how}): ${sec(B.rec.length-n0)} s${B.ok?'':' '+B.log.join('; ')}`)}
-  ok(B.ok&&lit()===3&&shut(),'with three runes lit the vault door is still shut');
-  const n0=B.rec.length;RK.k8Gate(B);
-  ok(B.ok&&S.latch.k8&&lit()===4&&!shut(),`the closet rune: a crab knocked into its shell holds the plate, he goes round and through the gate (it latches), its switch falls; with four lit the vault door opens: ${sec(B.rec.length-n0)} s${B.ok?'':' '+B.log.join('; ')}`);
+  const R=ROOMS.k8,S=entry('k8',{...ALL,undo:1});run(S,3,I());const B=Bot(S),shut=S=>R.locks.every(l=>E.solid(S,R,l.tx,l.ty)),s0=shut(S),r=RK.k8trick(B);
+  ok(B.ok&&s0&&r.open&&!shut(S)&&r.steps>0,`by bot: onto the plate, one press of Undo, his shadow holds it, the beam goes through it to the ring and the vault door opens: ${sec(B.rec.length)} s${B.ok?'':' '+B.log.join('; ')}`);
   RK.k8Out(B);TIMES.k8=B.rec.length;if(B.ok)REC.k8={rec:B.rec.slice()};
   ok(B.ok&&S.room==='k9',`out through the vault door into Delete Hush; the whole room in one visit: ${sec(B.rec.length)} s`);
-  /* leak checks: each lock needs its tool */
-  const from=it=>entry('k8',it),rune=k=>on('k8',S=>!!S.latch[RUNES[k]]&&S.p.ground),o={stay:['k8']};
-  needs('the corner rune takes the claws',from,rune('corner'),[but('claws')],o);
-  needs('the pit rune takes the board',from,rune('pit'),[but('board','forged')],o);
-  needs('the moat rune takes the forged board',from,rune('moat'),[but('forged')],o);
-  if(!QUICK){const C=from(ALL);C.ens=C.ens.filter(e=>e.k!=='crab');const r=explore(C,S=>!!S.latch.k8,{...o,iters:80000});ok(!r.found,`the gate takes the crab: with none in the room no way through is found (evidence: ${r.cells} cells)${r.found?' LEAK '+sec(r.frames)+' s':''}`)}
-  { /* the crab can always be had again: it comes back with the room, and a shell knocked off the plate does not lock him out */
-    const S=from(ALL);S.ens=S.ens.filter(e=>e.k!=='crab');const D=RK.Bot(S);D.find('out below',S=>S.room==='k7',{stay:['k8','k7']});D.find('back in',S=>S.room==='k8'&&S.p.ground,{stay:['k7','k8']});ok(D.ok&&S.ens.some(e=>e.k==='crab'),'no soft lock: the crab lost, he drops to K7 and climbs back in, and it is there again')}
-  { /* the fallen pit switch's beam is a curtain at the landing's edge; with the vault still shut, the west side must not be a dead end */
-    const pit=RUNES.pit.split(':')[2].split(',')[0]|0,S=playState('k8',(pit-3)*T,9*T-PH,ALL);run(S,2,I());const qy=R.g.findIndex((r,y)=>y>5&&r[pit]==='Q');S.cr.q={[pit+','+qy]:999};S.latch[RUNES.pit]=1;
-    const r=explore(S,on('k8',S=>S.p.ground&&S.p.x>27.5*T&&ft(S)<=9*T+.1),{stay:['k8']});ok(r.found,`no soft lock: with the pit's switch fallen (its beam a curtain at the landing's edge) and the vault still shut, he still gets back east (${r.found?sec(r.frames)+' s':'NOT FOUND'})`)}
+  { /* staying on the plate: the beam gets him, and not before half a second; Undo from there solves it as well */
+    const P=R.plates[0],D=playState('k8',P.tx*T-3,(P.ty+1)*T-PH,{...ALL,undo:1});E.enterRoom(D,'k8',{x:16*T,y:14*T-PH});run(D,3,I());const DB=Bot(D);DB.find('the plate',RK.k8Plate(),{stay:['k8']});
+    let f=0,died=false;while(f<300&&!died){died=E.step(D,I(),[]).includes('die');f++}const lit0=!!D.latch['k8:D:v'];
+    let n=0;E.step(D,I({z:1,zp:1}),[]);while(D.undo.on&&n<400){E.step(D,I(),[]);n++}for(let i=0;i<400&&!D.latch['k8:D:v'];i++)E.step(D,I(),[]);
+    ok(died&&f>=30&&!lit0&&D.latch['k8:D:v']&&!D.p.dead,`if he stays on the plate the lens gets him after ${f} frames (30 or more, the gate rising in front of it all the while); Undo then stands him on safe rock and his shadow has opened the door`)}
+  if(QUICK)note('(QUICK) skipped: no way without the shadow');
+  else{let cells=0,leak=0;for(let seed=7;seed<11;seed++){const g=explore(entry('k8',ALL),S=>!!S.latch['k8:D:v'],{stay:['k8'],iters:40000,seed});cells=Math.max(cells,g.cells);if(g.found)leak=seed}
+    ok(!leak,`K8 takes the shadow: without Undo the door never opens (4 seeds, evidence: up to ${cells} cells)${leak?' LEAK seed '+leak:''}`)}
 }
 
 /* ---------------- K9 Delete Hush and K10 Delete Core ---------------- */
 console.log('K9 Delete Hush, K10 Delete Core');
 if(want('k9')){
   const [FR]=RD.pieceAt('crystals');
-  const S=entry('k9',ALL);run(S,3,I());const B=Bot(S),sat=RK.k9Seat(B);
+  const S=entry('k9',{...ALL,undo:1});run(S,3,I());const B=Bot(S),sat=RK.k9Seat(B);
   ok(B.ok&&sat,`K9 by bot: up from the vault, and sits on the seat (the hush): ${sec(B.rec.length)} s${B.ok?'':' '+B.log.join('; ')}`);
-  const n0=B.rec.length;RK.crystalsFrag(B,CK);TIMES.k9=B.rec.length;
-  const y0=S.chase&&S.chase.y;ok(B.ok&&S.pieces[CK]===1&&S.room===FR.id&&S.chase&&S.chase.on&&S.chase.id==='crystals'&&y0===CHASES.crystals.from&&!(S.echo&&S.echo.on),`${FR.id}: walking into the fragment lifts it and the delete starts (${sec(B.rec.length-n0)} s from the seat)`);
-  if(y0!=null)note(`the front starts ${((wyp(S)-y0)/T).toFixed(0)} rows above him: at the top of K10, one room over the fragment`);
-  const up=explore(entry('k9',ALL),on('k10',S=>S.p.ground),{stay:['k9','k10']}),back=up.found&&explore(up.state,on('k9',S=>S.p.ground),{stay:['k9','k10']});ok(up.found&&back.found,'K10 can be entered from K9, and left again');
+  const n0=B.rec.length,k10=RK.k10Bot(B);TIMES.k10=B.rec.length-n0;ok(B.ok&&k10.steps>0&&S.latch.k10,`K10 by bot: up into it, through the glass lid onto the plate, Undo out of the well, over the mended lid and through the gate his shadow holds: ${sec(B.rec.length-n0)} s${B.ok?'':' '+B.log.join('; ')}`);
+  RK.crystalsFrag(B,CK);TIMES.k9=n0;
+  const y0=S.chase&&S.chase.y;ok(B.ok&&S.pieces[CK]===1&&S.room===FR.id&&S.chase&&S.chase.on&&S.chase.id==='crystals'&&y0===CHASES.crystals.from,`${FR.id}: down the hatch into its cell, walking into the fragment lifts it and the delete starts`);
+  if(y0!=null)note(`the front starts ${((wyp(S)-y0)/T).toFixed(0)} rows above him, over the ceiling: the first thing that comes down through it`);
+  /* K9 alone never gives the fragment; K10 takes Undo */
+  if(!QUICK){const n9=explore(entry('k9',ALL),S=>S.pieces[CK]===1,{stay:['k9'],iters:40000}),far=on('k10',S=>S.p.x<21*T),E0=()=>playState('k10',31*T,9*T-PH,ALL);let leak=0,cells=0;
+    for(let seed=1;seed<7;seed++){const g=explore(E0(),far,{stay:['k10','k9'],iters:40000,seed});cells=Math.max(cells,g.cells);if(g.found)leak=seed}
+    const G=E0();G.latch.k10=1;G.gate=1;const c=explore(G,far,{stay:['k10'],iters:40000});
+    ok(!n9.found&&!leak&&c.found,`the fragment takes K10, and K10 takes Undo: no way to the fragment inside K9 (${n9.cells} cells), none past K10's gate without Undo (6 seeds, up to ${cells} cells)${leak?' LEAK seed '+leak:''}; with the gate open there is (${c.found?sec(c.frames)+' s':'NOT FOUND'})`)}
+  { const R=ROOMS.k10,P=R.plates[0],top=R.g.findIndex(r=>r[P.tx]==='Q'),dep=(P.ty+1-top)*T;let slick=true;for(let y=top+1;y<=P.ty;y++)if(R.g[y][P.tx-2]!=='Q'||R.g[y][P.tx+2]!=='Q')slick=false;
+    ok(dep>70.1&&slick,`by the numbers: the well is ${dep} px deep (his highest jump is 70.1) and walled in glass`)}
+  { /* the cell lets him out again if he comes back after the fragment is his */
+    const f=ROOMS.k9.pedestals[0],S=playState('k9',(f.tx+3)*T+3,(f.ty+1)*T-PH,ALL);S.pieces[CK]=1;run(S,150,I());ok(S.p.y>10*T,'no soft lock: back in the cell with the fragment already his, the glass floor lets him down')}
 }
 
 /* ---------------- the delete chase: K10 down to the hub ---------------- */
@@ -184,11 +190,11 @@ function chaseRun(S,{pause=0,seeds=2,keep=3,iters=8000}={}){
 /* the lead: frames until the front, at its speed now, reaches the line 3 px under his feet (where it glitches him out) */
 function leads(start,rec,assist){const S=snapshot(start);S.assist=assist;const per={};let died=false;
   for(const c of rec){const ev=E.step(S,dec(c),[]);if(ev.includes('die')){died=true;break}const ch=S.chase;if(!ch||!ch.on||ch.t<=0)continue;
-    const v=SW.speedAt(CHASES.crystals,ch.y)*(assist?SW.SWEEP.assist:1),l=(wyp(S)+PH+SW.SWEEP.touch-ch.y)/v/60;if(!(S.room in per)||l<per[S.room])per[S.room]=l}
+    const l=SW.leadOf(S)/60;if(!(S.room in per)||l<per[S.room])per[S.room]=l}
   return {per,died}}
 if(want('chase')){
   const C=CHASES.crystals;
-  ok(C.kind==='sweep'&&C.from===ROOMS.k10.at[1]*T&&C.end===(ROOMS.hub.at[1]+16)*T&&C.path.length>=2&&C.path.every((s,i)=>!i||s[0]>C.path[i-1][0]),`CHASES.crystals: a sweep from K10's top (${C.from}) to the hub floor (${C.end}), stretches ${C.path.map(s=>s.length>1?s[0]/T+':'+s[1]:s[0]/T).join(' ')} (rows:px per frame)`);
+  ok(C.kind==='sweep'&&C.from>ROOMS.k10.at[1]*T&&C.from<ROOMS.k9.at[1]*T&&C.end===(ROOMS.hub.at[1]+16)*T&&C.path.length>=2&&C.path.every((s,i)=>!i||s[0]>C.path[i-1][0]),`CHASES.crystals: a sweep from inside K10, just over the fragment's ceiling (${C.from}) to the hub floor (${C.end}), stretches ${C.path.map(s=>s.length>1?s[0]/T+':'+s[1]:s[0]/T).join(' ')} (rows:px per frame)`);
   if(QUICK)note('(QUICK) skipped: the runs down');
   else{
   const start=chaseLift(),s0=snapshot(start),R=chaseRun(start,{seeds:3});
@@ -196,9 +202,14 @@ if(want('chase')){
   if(R.ok){
     ok(R.secs>=30&&R.secs<=40,`the chase runs ${R.secs.toFixed(1)} s (target 30 to 40 s)`);
     const ln=leads(s0,R.rec,0),la=leads(s0,R.rec,1),low=o=>Object.entries(o.per).map(([k,v])=>k+' '+v.toFixed(1)).join(', ');
+    { const V=snapshot(s0);let n=0,v=0;const rooms=new Set();for(const c of R.rec){E.step(V,dec(c),[]);if(!V.chase||!V.chase.on)continue;n++;if(V.chase.t>0&&V.chase.y-ROOMS[V.room].at[1]*T>V.cam.y+4){v++;rooms.add(V.room)}}
+      ok(v>=n*.2&&rooms.size>=7,`the front is seen: on screen for ${(100*v/n).toFixed(0)}% of the clean run, in ${rooms.size} of 10 rooms`)}
     ok(!ln.died&&Object.values(ln.per).every(v=>v>=2),`normal speed: his lead never drops under 2 s in any room (${low(ln)})`);
     ok(!la.died&&Object.values(la.per).every(v=>v>=2),`Assist (70%): the same run's lead (${low(la)})`);
-    { const Q=snapshot(s0);let woke=0;for(const c of R.rec){E.step(Q,dec(c),[]);if(Q.echo&&Q.echo.on)woke++}ok(!woke,'the Echo never wakes in the chase')}
+    /* Undo in the chase: a press every quarter of a second of the run either does nothing or sets him down alive, on his feet, clear of the front */
+    { const Q=snapshot(s0);Q.items.undo=1;let used=0,none=0;const bad=[];R.rec.forEach((c,i)=>{E.step(Q,dec(c),[]);if(i%15||!Q.chase||!Q.chase.on||Q.p.dead)return;const C=snapshot(Q),ev=[];ev.push(...E.step(C,I({z:1,zp:1}),[]));for(let k=0;k<200&&C.undo.on;k++)ev.push(...E.step(C,I(),[]));
+        if(!ev.includes('undo_end')){none++;return}used++;if(ev.includes('die')||C.p.dead||!C.p.ground||ROOMS[C.room].at[1]*T+C.p.y<C.chase.y)bad.push(`${Q.room} +${i}`)});
+      ok(!bad.length&&used>5,`Undo in the chase: pressed at ${used+none} moments of the run it sets him down alive below the front ${used} times and refuses ${none} times${bad.length?'; BAD at '+bad.slice(0,5).join(', '):''}`)}
   }
   for(const as of [0,1]){const H=chaseRun(chaseLift(as),{pause:as?60:15});ok(H.ok,`a hesitant bot (${as?'1 s':'a quarter of a second'} still on entering every room${as?', Assist':''}) clears it too: ${H.ok?H.secs.toFixed(1)+' s':H.why}`)}
   { const H=chaseRun(chaseLift(),{pause:60,seeds:3});ok(H.ok,`a hesitant bot (1 s still on entering every room, normal speed) clears it too: ${H.ok?H.secs.toFixed(1)+' s':H.why}`)}
@@ -218,22 +229,21 @@ if(want('chase')){
   ok(!leaks.length,`deleted walls never let a beam reach further below the front than the 2-s lead (2 s of the front's travel) where it would not reach with no chase (every drifter on the way, the front stepped through its room)${leaks.length?': '+leaks.slice(0,3).join('; '):''}`);
 }
 
-/* ---------------- fairness (CL6): rewind 3 s at many frames of the solution run, and the room is still solvable from there ---------------- */
+/* ---------------- fairness (CL6): Undo at many frames of the solution run, and the room is still solvable from there ---------------- */
 console.log('fairness (CL6)');
 if(want('fair')&&!QUICK){
-  /* The bar: replay the bot to frame f, hold Undo, and from that exact rewound state (the Echo awake wherever it is) the run's own
-     inputs still finish the room, or he can still go on or leave the room (it resets when he comes back). Only stuck alive fails */
-  const hold=(S,B)=>{const L0=S.undo.buf.length;let n=0;for(;n<95&&B.ok;n++){B.play([I({z:1,zp:n===0})]);if(!S.undo.on)break}return L0-S.undo.buf.length+1};   /* +1: the hold's last frame is a live one */
+  /* The bar: replay the bot to frame f, press Undo (a tap, or held about a second), let it set him down, and from there the run's
+     own inputs still finish the room, or he can still go on or leave the room (it resets when he comes back). Only stuck alive fails */
   const fair=(id,next,every)=>{const {rec}=REC[id],stuck=[],n={own:0,leave:0},t0=Date.now();let points=0;
-    for(let f=30;f<rec.length-20;f+=every){const S=entry(id,{...ALL,undo:1});run(S,3,I());const B=Bot(S);for(let i=0;i<f&&B.ok;i++)B.play([dec(rec[i])]);
+    for(let f=30;f<rec.length-20;f+=every){const S=entry(id,{...ALL,undo:1});run(S,3,I());const B=Bot(S),at=[];for(let i=0;i<f&&B.ok;i++){at.push(S.undo.n);B.play([dec(rec[i])])}
       if(S.room!==id)continue;points++;if(!B.ok){stuck.push(f+' (the replay died)');continue}
-      const back=Math.max(0,f-hold(S,B)),C=snapshot(S);for(let i=back;i<rec.length&&C.room===id&&!C.p.dead;i++)E.step(C,dec(rec[i]),[]);
+      RK.undoOnce(S,i=>E.step(S,i,[]),points%2?2:50);const back=Math.max(0,at.findLastIndex(k=>k<=S.undo.buf.at(-1).n)),C=snapshot(S);for(let i=back;i<rec.length&&C.room===id&&!C.p.dead;i++)E.step(C,dec(rec[i]),[]);
       if(C.room===next&&!C.p.dead){n.own++;continue}
       const r=RK.hidden(()=>explore(RK.noUndo(S),S=>S.room!==id,{iters:40000}));if(r.found)n.leave++;else stuck.push(`${f} (at ${(S.p.x/T).toFixed(1)},${(ft(S)/T).toFixed(1)})`)}
-    ok(points>=8&&!stuck.length,`${ROOMS[id].name}: rewound at ${points} frames of its solution run (every ${every}): the run's own inputs still finish it (${n.own}) or he gets out of the room alive (${n.leave}); stuck alive at ${stuck.length?stuck.join(', '):'none'} [${((Date.now()-t0)/1000).toFixed(0)} s]`)};
+    ok(points>=8&&!stuck.length,`${ROOMS[id].name}: Undo at ${points} frames of its solution run (every ${every}): the run's own inputs still finish it (${n.own}) or he gets out of the room alive (${n.leave}); stuck alive at ${stuck.length?stuck.join(', '):'none'} [${((Date.now()-t0)/1000).toFixed(0)} s]`)};
   if(REC.k7)fair('k7','k8',45);else note('(run with SECTIONS including k7 for the K7 samples)');
   if(REC.k8)fair('k8','k9',120);else note('(run with SECTIONS including k8 for the K8 samples)');
-  { const g=ROOMS.k8.gates[0],S=playState('k8',(g.tx+1)*T,9*T-PH,{...ALL,undo:1});S.latch.k8=1;S.gate=1;run(S,30,I());let shut=0;for(let k=0;k<60;k++){E.step(S,I({z:1,zp:k===0}),[]);if(E.solid(S,ROOMS.k8,g.tx,g.ty))shut++}
+  { const g=ROOMS.k10.gates[0],S=playState('k10',(g.tx+2)*T,9*T-PH,{...ALL,undo:1});S.latch.k10=1;S.gate=1;run(S,30,I());let shut=0;for(let k=0;k<60;k++){E.step(S,I({z:1,zp:k===0}),[]);if(E.solid(S,ROOMS.k10,g.tx,g.ty))shut++}
     ok(!shut,'a latched gate never shuts during a rewind (no rewind can lock the gate)')}
 }
 

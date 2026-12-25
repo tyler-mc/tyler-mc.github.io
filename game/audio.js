@@ -165,10 +165,10 @@ export function createAudio(muteKey){
     ember_lit:()=>{noise(.25,.12,'bandpass',800,2600,1);tone('triangle',180,360,.15,.05)},
     beetle_open:()=>{tone('square',220,110,.08,.14);noise(.12,.2,'lowpass',900,200,1.2)},
     beetle_shut:()=>{tone('triangle',140,260,.12,.08);noise(.1,.1,'bandpass',1200,600,1.5)},
-    /* Crystals (game/undo.js, crystals.js, echo.js, sweep.js): the rewind's reversed whoosh (it swells and cuts off), an
-       empty meter's click and the soft settle as time runs on; a shard step ticking as it cracks and shattering as it
-       drops; a drifter's lens breaking; a receiver latching (a rising glass chime) and its lock sliding open; the Echo
-       waking (a breath drawn in backwards), wrapped, rammed; the sweep starting (a deep drone) and its edge eating tiles */
+    /* Crystals (game/undo.js, crystals.js, echo.js, sweep.js): the rewind's reversed whoosh (it swells and cuts off), a
+       click when there is nothing to undo and the soft settle as time runs on; a shard step ticking as it cracks and shattering as it
+       drops; a drifter's lens breaking; a receiver latching (a rising glass chime) and its lock sliding open; his
+       shadow setting off (a breath drawn in backwards) and coming to rest; the sweep starting (a deep drone) and its edge eating tiles */
     undo_start:()=>{rev(.38,.32,'bandpass',500,3200);rev(.38,.06,'sine',180,640)},
     undo_empty:()=>{tone('square',1900,1300,.018,.07);noise(.02,.05,'highpass',4000,3000)},
     undo_end:()=>tone('sine',700,460,.12,.035),
@@ -179,8 +179,7 @@ export function createAudio(muteKey){
     receiver_lock:()=>{const t=now();[784,988,1175,1568].forEach((f,i)=>tone('sine',f,f,.5,.07,t+i*.07))},
     lock_open:()=>{noise(.5,.12,'bandpass',1400,300,1.4);const t=now()+.05;[392,523].forEach((f,i)=>tone('sine',f,f,.6,.06,t+i*.08))},
     echo_wake:()=>{rev(.7,.14,'lowpass',200,900);rev(.7,.05,'sine',98,147)},
-    echo_wrap:()=>{tone('triangle',500,180,.2,.12);noise(.08,.1,'bandpass',900,400,2)},
-    echo_ram:()=>{tone('sine',380,240,.1,.1);noise(.06,.08,'lowpass',900,300)},
+    echo_rest:()=>{tone('sine',294,294,.35,.05);tone('sine',440,440,.35,.025)},
     sweep_rumble:()=>{const t=now();tone('sine',46,30,2.2,.45,t);noise(1.8,.3,'lowpass',500,60,1,t);rev(.9,.08,'sine',60,120)},
     sweep_edge:()=>{const t=now();for(let i=0;i<8;i++)tone('square',2200-i*210,1800-i*200,.025,.03,t+i*.03);noise(.25,.06,'highpass',6000,2500,.7,t)},
   };

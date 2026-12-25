@@ -1,5 +1,5 @@
 // Crystals rooms (R1 K1-K5, 2026-11-07; R2 appends K6-K10): the tower's layout, the way up from the hub, the rooms by
-// bot, the Undo and Echo locks, the leak proofs and the fairness invariant (CL6), on the real step.
+// bot, the two Undo puzzles (K2, K4) and that nothing else solves them, and the fairness invariant (CL6), on the real step.
 // Contract: ~/.claude/plans/wake-up-crystals-beat-sheet.md sections 1, 4, 5, 6. Search: tools/crystals_reach.mjs (never with
 // Undo owned; a rewind restores a past state, it never gives distance, so rewinds are scripted, not searched).
 // Distance and claw leaks that are too big to exhaust are searched with a fixed budget steered at the target and labelled
@@ -10,11 +10,10 @@ const {T,PIECES,PERCH,snapshot,restore,newState}=await import(G+'state.js');
 const E=await import(G+'engine.js');
 const {ROOMS,ORDER,NEXT,parse,roomAtTile,perchOf}=await import(G+'rooms/index.js');
 const U=await import(G+'undo.js');
-const EC=await import(G+'echo.js');
 const FMT=await import(G+'dev/roomfmt.js');
 const fs=await import('node:fs');
 const RK=await import('./crystals_reach.mjs'),{explore}=await import('./explore.mjs'),RD=await import('./roomdata.mjs');
-const {reach,playState,I,go,waitGo,noUndo,hidden,at,toward,into,onPlate,solutionA}=RK;
+const {reach,playState,I,go,noUndo,hidden,at,toward,into}=RK;
 await U.undoReady;
 let fails=0,passes=0;
 const ok=(c,msg)=>{if(c){passes++;console.log('  ok  ',msg)}else{fails++;console.log('  FAIL',msg)}};
@@ -59,9 +58,10 @@ console.log('layout (the geometry contract)');
   const near=[];for(const R of RM){const holes=[];for(const y of [0,18])for(let x=0;x<40;x++)if(!'#'.includes(R.g[y][x]))holes.push([x,y]);
     R.g.forEach((row,y)=>[...row].forEach((c,x)=>{if('^LYZ'.includes(c)&&c!=='Z'&&holes.some(([hx,hy])=>Math.abs(hx-x)<=3&&Math.abs(hy-y)<=3))near.push(R.id+':'+x+','+y)}))}
   ok(!near.length,`no thorn, lava or drifter within 3 tiles of a hole (R19)${near.length?': '+near.join(' '):''}`);
-  ok(['k1','k5'].every(id=>!ROOMS[id].g.some((r,y)=>y>0&&/[\^LYW]/.test(r))&&!ROOMS[id].spawns.length&&!ROOMS[id].crys.length&&!ROOMS[id].echo),'the calm rooms (K1, K5) have no hazard, no platform, no drifter and no Echo');
+  ok(['k1','k5'].every(id=>!ROOMS[id].g.some((r,y)=>y>0&&/[\^LYW]/.test(r))&&!ROOMS[id].spawns.length&&!ROOMS[id].crys.length),'the calm rooms (K1, K5) have no hazard, no platform and no drifter');
   ok(ROOMS.k2.items.length===1&&ROOMS.k2.items[0].id==='undo'&&IDS.every(id=>id==='k2'||!ROOMS[id].items.length),'the Undo item lies only in Shard Steps (K2)');
-  ok(ROOMS.k4.echo&&ROOMS.k4.echo.lag===120&&IDS.every(id=>id==='k4'||!ROOMS[id].echo)&&ROOMS.k4.plates.length===1&&ROOMS.k4.gates.length>=2,'the Echo (Z, lag 120), the plate and the gate are in Echo Hall (K4) only');
+  ok(['k2','k4'].every(id=>!ROOMS[id].g.some(r=>/[\^LYWZ]/.test(r))&&!ROOMS[id].spawns.length&&!ROOMS[id].crys.length&&ROOMS[id].g.every((r,y)=>[...r].every((c,x)=>c!=='Q'||ROOMS[id].qh[x+','+y]))),'the rooms that teach Undo (K2, K4): nothing in them can hurt him, and the hatch holds until the chase, so stopping to think is always safe');
+  ok(ROOMS.k2.plates.length===2&&ROOMS.k4.plates.length===2&&ROOMS.k4.locks.length===5&&!ROOMS.k4.gates.length,'K2 has two plates, each with its gate; K4 two plates for one crystal lock');
   ok(ROOMS.k3.crys.filter(c=>c.k==='W').length===3,'Rewind Walk has three moving platforms');
   ok(ROOMS.k5.locks.length>=1&&ROOMS.k5.rx.length>=1&&!ROOMS.k5.crys.some(c=>c.k==='Y'),'Still Pool: a crystal lock and its receiver, and no drifter to light it (the two-item tell, S5)');
   const srcs=IDS.map(id=>{const text=fs.readFileSync(new URL(`rooms/crystals_${id}.js`,G),'utf8');return {text,mod:SRC[id]}});
@@ -112,17 +112,13 @@ const B=playState('hub',32*T,192-PH,{...ALL});const start=snapshot(B);
 /* the bot stages (the same searches, priorities and order as before) live in tools/crystals_reach.mjs climbR1, so the chain
    test (tools/test_crystals_chain.mjs) walks the same climb on one carried state */
 const C1=RK.climbR1(B,{len:()=>REC.length}),marks=C1.marks,R2={root:1,board:1};
-const {ok1,ok2,ok3,ok4,ok5,demo,plateF}=C1;
+const {ok1,ok2,ok3,ok4,ok5,demo}=C1;
 ok(ok1,`K1 Quiet Gallery: up through the hub's ceiling, and up into Shard Steps`);
-/* the pickup demo is Undo's only lesson (no text): what he stands on gives way, he drops, and the demo holds Undo till the room
-   has run back to the pickup. It waits for the floor under him to fall (game/undo.js undoDemo), so the item must lie over shards */
-if(demo){const {drop:rise,y0,undoStart,back,pick,f}=demo,ui=ROOMS.k2.items[0],fl=RD.floorUnder('k2',ui.tx,ui.ty),under=ROOMS.k2.g.slice(ui.ty).findIndex(r=>'#Q='.includes(r[ui.tx])),gl=ROOMS.k2.g[ui.ty+under][ui.tx],drop=y0+PH+rise-(ui.ty+under)*T;   /* px below the shards */
-  ok(gl==='Q'&&drop>=T&&drop<=5*T&&undoStart>0&&undoStart<=180&&back===pick,`the Undo pickup shows a rewind: what is under the item (${ui.tx},${ui.ty}) is ${gl==='Q'?'a shard':'solid rock (row '+fl+')'}; he drops ${drop.toFixed(0)} px, the rewind starts ${undoStart>0?'after '+undoStart+' frames':'NEVER'}${back===pick?' and brings back the pickup frame exactly':''}`);
-  ok(demo.done&&f<300,`...then control is his (${f} frames, ${sec(f)} s)`)}
-ok(ok2,'K2 Shard Steps: the Undo item, and on up into Rewind Walk');
+/* the pickup demo is one use of the whole rule (no text): back the way he came, and his shadow walks up and holds the gate */
+if(demo)ok(demo.rewound&&demo.holds&&demo.done&&demo.x1-demo.x0>=2*T&&demo.f<420,`the Undo pickup plays one use of it: he runs back ${((demo.x1-demo.x0)/T).toFixed(1)} tiles, his shadow walks to the plate and the gate stands open; then control is his (${sec(demo.f)} s)`);
+ok(ok2,'K2 Shard Steps: the item, through the first gate, then plate, Undo and through the second by himself, and on up into Rewind Walk');
 ok(ok3,'K3 Rewind Walk: over its moving platforms and up into Echo Hall');
-if(C1.rA){const r=C1.rA;ok(r.latched&&!r.dead&&r.n>0,`K4 solution A: on the plate (${plateF} live frames after he came in), stands as the shard cracks, rewinds ${r.n} steps till he is back on the pit's east rim, hops to the gate's front, and the Echo, replaying the stand, holds the gate; he walks through and it latches ${r.f} frames after the rewind`)}
-ok(ok4,'K4 Echo Hall: stair, bridge, the east rim, the drop to the plate, solution A, the vault climb into Still Pool');
+ok(ok4,'K4 Echo Hall: the near plate, Undo, the far plate while his shadow holds the near one: the lock opens; up into Still Pool');
 ok(ok5,'K5 Still Pool: the seat by the pool, and up into Prism Gallery (K6)');
 RK.REC.on=null;
 { const ids=['k1','k2','k3','k4','k5','k6'],tt=[];for(let i=0;i<5;i++){const a=marks[ids[i]],b=marks[ids[i+1]];if(a!==undefined&&b!==undefined)tt.push(`${ids[i]} ${sec(b-a)} s`)}
@@ -132,16 +128,21 @@ RK.REC.on=null;
 
 /* ---------------- locks and leak proofs ---------------- */
 console.log('locks and leaks');
-{ /* K2: the item can be passed by (the map edit opened the room), so what must hold is that Undo is needed later (K4's gate, below)
-     and that he can always come back for it */
-  const A=RD.boxOn(33,ROOMS.k2.h-2),el=S=>S.room==='k3'&&S.p.ground;
-  { const r=explore(playState('k2',A.x,A.y,{...ALL}),el,{iters:40000,stay:['k2','k3'],bad:ev=>ev.includes('item')});note(`K2: past the Undo item without picking it up: ${r.found?'possible ('+sec(r.frames)+' s)':'not found ('+r.cells+' cells)'}`);
-    const S=r.found?r.state:playState('k3',6*T,17*T-PH,{...ALL}),b=explore(S,S=>S.items.undo===1,{iters:60000,stay:['k3','k2']});
-    ok(b.found,`K3 without Undo is no trap: he drops back into K2 and takes the item (${b.found?sec(b.frames)+' s':'NOT FOUND'})`)}
-  /* the lone shard step over the item's floor, gone for this visit */
-  const q=(()=>{const R=ROOMS.k2;for(let y=1;y<R.h-2;y++)for(let x=1;x<R.w-1;x++)if(R.g[y][x]==='Q'&&R.g[y][x-1]!=='Q'&&R.g[y][x+1]!=='Q')return [x,y]})();
-  if(q){const it=ROOMS.k2.items[0],p=RD.boxOn(it.tx,RD.floorUnder('k2',it.tx,it.ty)-1),S=playState('k2',p.x,p.y,{...ALL,undo:1});S.undo.demo=0;S.cr.q={[q.join(',')]:999};S.items.undo=0;
-    const r=hidden(()=>explore(S,el,{iters:80000,stay:['k2','k3']}));ok(r.found,`K2 with its lone shard step (${q}) fallen and no rewind: from the item's floor he still gets out and up into K3 (${r.found?sec(r.frames)+' s':'NOT FOUND'})`)}
+const flood=(id,from,S)=>{const R=ROOMS[id],seen=new Set([from.join()]),q=[from];while(q.length){const [x,y]=q.pop();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+a,ny=y+b;if(nx<0||ny<0||nx>=R.w||ny>=R.h||seen.has(nx+','+ny)||E.solid(S,R,nx,ny))continue;seen.add(nx+','+ny);q.push([nx,ny])}}return seen};
+const above=(id,to)=>S=>S.room===to&&S.p.ground&&S.p.x<12*T;
+{ /* K2: two gates in a row, each across the only way */
+  const R=ROOMS.k2,A=RD.boxOn(29,15),S=playState('k2',A.x,A.y,ALL),g2=R.gates.find(g=>g.id),p1=R.plates.find(p=>!p.id),p2=R.plates.find(p=>p.id),it=R.items[0],a=flood('k2',[33,15],S);
+  S.gate=1;const b=flood('k2',[33,15],S);S.cr.g={[g2.id]:1};const c=flood('k2',[33,15],S);
+  ok(!a.has('19,15')&&b.has('19,15')&&!b.has('6,0')&&c.has('6,0'),'K2 (tile flood fill, exact): the first gate is the only way out of the arrival, the second the only way on to the exit');
+  /* the item cannot be left behind: under a ceiling three rows high its tile fills his whole path */
+  ok(it.tx<p1.tx&&it.tx>R.gates.find(g=>!g.id).tx&&R.g[it.ty+2][it.tx]==='#'&&R.g[it.ty-2][it.tx]==='#','he cannot pass the item: it hangs between the plate and the gate in a passage 36 px high, his box is 24');
+  /* the second gate: he leaves the plate, and the gate is a wall 5 frames later */
+  const gap=p2.tx*T+1-PW-(g2.tx+1)*T;
+  const D=playState('k2',p2.tx*T-3,17*T-PH,ALL);D.latch.k2=1;run(D,20,I());let n=0;while(D.cr.pd['16,16']&&n<60){E.step(D,I({l:1}),[]);n++}let open=0;while(D.cr.g[g2.id]>=.5&&open<60){E.step(D,I({l:1}),[]);open++}
+  const dash=Math.max(...[0,1,2,3,4,5,6].flatMap(w=>[0,1].map(j=>{const Q=playState('k2',p2.tx*T-3,17*T-PH,ALL);Q.latch.k2=1;Q.p.dc=1;run(Q,20,I());run(Q,w,I({l:1}));for(let i=0;i<30&&(Q.cr.g[g2.id]>=.5||i<2);i++)E.step(Q,I({l:1,b:1,bp:i===0,j:j,jp:j&&i===0}),[]);return p2.tx*T+1-PW-Q.p.x})));
+  ok(open<=6&&dash<gap-12,`K2's second gate is ${gap} px from its plate and shuts ${open} frames after he steps off; the best dash off the plate gets ${dash.toFixed(0)} px`);
+  if(!QUICK){const t=tm(),P0=playState('k2',20*T,17*T-PH,ALL);P0.latch.k2=1;const r=hidden(()=>explore(P0,above('k2','k3'),{iters:80000,stay:['k1','k2','k3']}));ok(!r.found,`K2's second gate without Undo (every other tool): no way past (evidence: ${r.cells} cells) [${t()}]`);
+    P0.latch['k2:G:'+g2.id]=1;const c=hidden(()=>explore(P0,above('k2','k3'),{iters:80000,stay:['k1','k2','k3']}));ok(c.found,`(control: with the gate latched the same search is up in K3 in ${c.found?sec(c.frames)+' s':'NOT FOUND'})`)}
 }
 { /* K3: W1 to W2 needs the root or the board */
   const W=parse({id:'kj',name:'kj',biome:'crystals',at:[70000,70000],grid:['#'.repeat(40),...Array.from({length:12},()=>'#'+'.'.repeat(38)+'#'),'#'.repeat(40)],ents:[]});ROOMS.kj=W;
@@ -160,87 +161,35 @@ console.log('locks and leaks');
     if(onW(1)(S)){hit={wait,da};break}}
   ok(!!hit,`with the board alone: a jump off W1's east end and a dash at its top lands on W2 (after ${hit&&hit.wait} frames on W1)`);
 }
-{ /* K4 (Fixer C, 2026-11-07): solution A is the only way. The plate lies at the foot of a narrow slot east of the gate's front
-     (col 12, rows 9-16; its walls thorns, cols 11 and 13, rows 9-15), 120 px under the rim: once he has pressed it he never
-     stands outside the slot again (the pit proof: nothing to cling to, too deep to jump out of, and the 24 px between the
-     thorns leave no room to dash or to pass his Echo). The Echo holds the plate only while it replays his own stand, so with no
-     rewind the plate is never held while he is out of the slot; it falls the same way and ends him. A rewind takes him back
-     up, and the anchored Echo keeps the stand. The gate is the only way into the vault (a tile flood fill, exact) */
-  const R=ROOMS.k4,fill=open=>{const S=newState();S.lit=1;S.gate=open?1:0;const seen=new Set(['36,17']),q=[[36,17]];while(q.length){const [x,y]=q.pop();for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+a,ny=y+b;if(nx<0||ny<0||nx>=R.w||ny>=R.h||seen.has(nx+','+ny)||E.solid(S,R,nx,ny))continue;seen.add(nx+','+ny);q.push([nx,ny])}}return seen};
-  const shut=fill(0),open=fill(1);ok(!shut.has('8,1')&&!shut.has('8,0')&&open.has('8,0'),'K4: with the gate shut no open tile joins the arrival to the vault or its ceiling hole; with it open they join');
-  const P=R.plates[0];
-  ok(R.plates.length===1&&P.tx===12&&P.ty===16&&R.g[17].slice(10,15)==='#####'&&span(9,15).every(y=>R.g[y].slice(10,15)==='#^.^#')&&R.g[16].slice(10,15)==='#.P.#'&&R.g[7].slice(10,15)==='#...#'&&R.g[8].slice(10,15)==='#...#'&&R.gates.every(g=>g.tx===9),
-    "K4's plate: on rock at the foot of a slot (col 12) walled with thorns from the rim down (cols 11 and 13, rows 9-15), 120 px under the rim; the gate (col 9) beside the slot's west rim, the gate's front (10,7)");
-  const S=playState('k4',37*T,216-PH,{...ALL,undo:1});
-  const legs4=S=>{for(const [x,f] of [[23.5,168],[28.5,132],[24.5,96],[22,96],[14.5,84]])if(go(S,at('k4',x,f),{budget:20000,prio:toward(x,f),loose:1},{})<0)return false;return go(S,onPlate,{budget:20000,prio:toward(12.5,192),loose:1},{})>=0};
-  ok(legs4(S),'K4: the bot walks in, up the stair and the bridge, onto the slot\'s east rim and drops onto the plate');
-  const atP=snapshot(S),win=[];
-  for(const s of [4,16,28,40,60,80,100]){const A=snapshot(atP);const r=solutionA(A,s,(S,i)=>E.step(S,i,[]));if(r.latched&&!r.dead)win.push(s)}
-  ok(win.length===7,`K4 solution A works for every stand on the plate from 4 to 100 frames: a rewind back up to the rim, a hop to the gate's front, the Echo replays the stand and the gate opens (latched for ${win.join(', ')})`);
-  { const A=snapshot(atP);let died=-1;for(let i=0;i<300;i++)if(E.step(A,I(),[]).includes('die')){died=i;break}
-    ok(died>90&&died<=125&&A.flash==='echo'&&!A.latch.k4,`K4 control: the same stand with no rewind: his Echo comes down the slot and ends him ${died} frames after he landed on the plate (${A.flash})`)}
-  /* the pit proof on a cropped copy (cols 8-17, every row; solid edges): from the rim, every tool, no Undo, exhaustive. After he
-     first presses the plate he never stands outside the slot again. Before the plate the search keeps him within two rows over
-     the rim and off the walls (he only drops in: a cling or a vine out there holds nothing inside the slot, and a higher start
-     only enters it faster) */
-  const pitCopy=(echo)=>{const g=R.g.map((r,y)=>{let t=r.slice(8,18).replace(/Z/g,'.');if(y===0||y===18)t='#'.repeat(10);t='#'+t.slice(1,-1)+'#';if(echo&&y===1)t=t.slice(0,6)+'Z'+t.slice(7);return t});
-    const ents=echo?[{at:[6,1],lag:120}]:[];const id='kpit'+(echo?'e':'');ROOMS[id]=parse({id,name:id,biome:'crystals',at:[80000+(echo?300:0),70000],grid:g,ents});return id};
-  const inPit=S=>S.p.x+PW>3*T&&S.p.x<6*T&&ft(S)>7*T+1;
-  const pit=(id,x,{fine=false,budget=3000000}={})=>{const S=playState(id,(x-8)*T,7*T-PH,ALL);E.step(S,I(),[]);
-    const mark=(ev,C)=>{if(C.__e===undefined&&C.plate===1)C.__e=C.t;if(C.__e!==undefined&&ev.includes('echo_wrap'))C.__w=1;return C.__e===undefined&&(ft(C)<5*T||(C.vines&&C.vines.length>0)||!!C.p.cl)};
-    return (fine?RK.reachFine:reach)(S,C=>C.__e!==undefined&&!C.p.dead&&((!inPit(C)&&C.p.ground)||!!C.__w),
-      {budget,maxFrames:fine?520:900,bad:mark,xkey:C=>C.__e===undefined?'n':'e'+(C.__w?'w':''),prio:C=>C.__e===undefined?1e4+Math.abs(C.p.x-4*T):C.p.y})};
-  if(!QUICK){const cid=pitCopy(0);for(const x of [10,14]){const t=tm(),r=pit(cid,x);
-    ok(!r.found&&r.exhausted,`K4 pit proof (no Undo, every tool, exhaustive on a copy of cols 8-17): dropped in from the ${x<12?'gate\'s front':'east rim'}, once he has pressed the plate he never stands outside the slot again (${r.exhausted?'search exhausted after '+r.nodes+' nodes':'NOT exhausted, '+r.nodes+' nodes'}) [${t()}]`)}
-    delete ROOMS[cid]}
-  /* the same with the Echo awake (the fine key: its exact index, wrap and grace), wraps and rams allowed: after the plate no
-     state where it is wrapped or he is out */
-  if(!QUICK){const cid=pitCopy(1),t=tm(),r=pit(cid,14,{fine:true,budget:400000});
-    ok(!r.found,`K4 pit proof with the Echo awake (fine key, wraps and rams allowed): no root burst reaches it and no route out (${r.exhausted?'search exhausted after '+r.nodes+' nodes':'evidence, '+r.nodes+' nodes'}) [${t()}]`);delete ROOMS[cid]}
-  /* the whole room, steered (evidence): from the arrival with every tool and no Undo, the Echo awake, wraps and rams allowed */
-  if(!QUICK){const A=playState('k4',37*T,216-PH,ALL),t=tm();const r=reach(A,S=>!!(S.latch&&S.latch.k4),{budget:60000,maxFrames:2400,prio:S=>S.room!=='k4'?1e6:Math.abs(S.p.x-10*T)+Math.abs(ft(S)-7*T),bad:(ev,S)=>S.room!=='k4'});
-    ok(!r.found,`K4 without Undo (every tool, from the arrival, the Echo awake, wraps and rams allowed): the gate never latches (evidence, ${r.nodes} nodes) [${t()}]`)}
+{ /* K4: one lock, two plates, both at once */
+  const R=ROOMS.k4,S=playState('k4',...Object.values(RD.boxOn(29,16)),ALL),id=R.locks[0].id,shut=flood('k4',[33,16],S),xs=R.plates.map(p=>p.tx).sort((a,b)=>a-b);
+  S.latch['k4:D:'+id]=1;const open=flood('k4',[33,16],S);
+  ok(!shut.has('6,0')&&open.has('6,0'),'K4 (tile flood fill, exact): the crystal lock is the only way up to the exit');
+  const gap=(xs[1]-xs[0]-1)*T+2;ok(gap>PW&&!R.spawns.length&&!R.crys.length&&!R.items.length,`...and nothing but he and his shadow can press its plates: they are ${gap} px apart, he is ${PW} px wide, and the room holds no creature (so without Undo it cannot open: a proof, not a search)`);
+  if(!QUICK){const t=tm(),r=explore(playState('k4',...Object.values(RD.boxOn(29,16)),ALL),above('k4','k5'),{iters:60000,stay:['k3','k4','k5']});ok(!r.found,`K4 without Undo (every other tool): no way up (evidence besides: ${r.cells} cells) [${t()}]`)}
 }
 
-/* ---------------- fairness (CL6): every room is solvable from any state one 3 s rewind reaches ---------------- */
-console.log('fairness (CL6): rewind 3 s at many frames of the run, then solve again');
-const rewind=S=>{let n=0;for(let i=0;i<100;i++){E.step(S,I({z:1,zp:i===0}),[]);if(S.undo.on)n++;else if(i>2)break}E.step(S,I(),[]);return n};
+/* the two puzzles as a player might play them: stands and waits of any length, a tap or a long hold, off-centre by up to 5 px,
+   either plate first */
+console.log('the two puzzles, sloppily');
+{ let sd=1;const rnd=()=>{sd=(Math.imul(sd,1664525)+1013904223)>>>0;return sd/4294967296},J=(a,b)=>a+Math.floor(rnd()*(b-a+1));
+  const walk=(S,x)=>{for(let i=0;i<900&&!(S.p.ground&&Math.abs(S.p.x-x)<=2);i++)E.step(S,I({l:S.p.x>x+2,r:S.p.x<x-2}),[])},one=S=>RK.undoOnce(S,i=>E.step(S,i,[]),J(1,120)),N=QUICK?40:200;
+  let ok2=0,ok4=0;for(let k=0;k<N;k++){
+    const A=playState('k2',20*T,17*T-PH,{...ALL,undo:1});A.latch.k2=1;run(A,J(0,60),I());walk(A,16*T-3+J(-5,5));run(A,J(0,240),I());one(A);run(A,J(0,240),I());walk(A,7*T);if(A.latch['k2:G:b'])ok2++;
+    const B=playState('k4',28*T,17*T-PH,{...ALL,undo:1}),p=rnd()<.5?[9,3]:[3,9];walk(B,p[0]*T-3+J(-5,5));run(B,J(0,240),I());one(B);run(B,J(0,240),I());walk(B,p[1]*T-3+J(-5,5));run(B,J(1,60),I());if(B.latch['k4:D:x'])ok4++}
+  ok(ok2===N&&ok4===N,`K2's second gate ${ok2} of ${N}, K4's lock ${ok4} of ${N}`);
+}
+
+/* ---------------- fairness (CL6): Undo at many frames of the run never leaves him stuck ---------------- */
+console.log('fairness (CL6): Undo at many frames of the run, then on from there');
 if((!QUICK||process.env.FAIR)&&ok5){
-  /* K2 (after the demo) and K3: no Echo, so a rewound state is an earlier state of the run (the meter and inv aside): replaying
-     the run's own inputs from there must reach the next room alive */
-  const at0=snapshot(start);const stateAt=n=>{const C=snapshot(start);RK.replayRec(C,REC,0,n);return C};
-  const demoEnd=(()=>{const C=snapshot(start);for(let n=0;n<REC.length;n++){RK.replayRec(C,REC,n,n+1);if(C.room==='k2'&&C.items.undo&&!C.undo.demo)return n+1}return -1})();
-  for(const [id,a,b] of [['k2',demoEnd,marks.k3],['k3',marks.k3,marks.k4]]){const bad=[];let tried=0;
-    for(let f=a+10;f<b;f+=15){const C=stateAt(f);if(C.room!==id)continue;tried++;
-      /* hold Undo for n steps, short of the buffer's start, so the next frame is a live one with the run's own input */
-      U.undoFill(C);   /* one full 3 s rewind's meter (anchored: it changes nothing rewound) */
-      const n=Math.min(89,Math.floor((C.undo.buf.length-2)/2));let on=0;for(let i=0;i<n;i++){E.step(C,I({z:1,zp:i===0}),[]);if(C.undo.on)on++}if(!on||C.room!==id){bad.push((f-a)+':rewind');continue}
-      /* which frame of the run that is: two back per step, less the frames that are never recorded (the hit pause), so look for the same body near there */
-      const same=M=>['x','y','vx','vy'].every(k=>Math.abs(M.p[k]-C.p[k])<1e-6)&&M.ens.every((e,i)=>Math.abs(e.x-C.ens[i].x)<1e-6);let back=-1;{const lo=Math.max(0,f-2*on-16),M=stateAt(lo);for(let q=lo;q<=f;q++){if(M.room===id&&same(M)){back=q;break}RK.replayRec(M,REC,q,q+1)}}
-      if(back<0){bad.push((f-a)+':not a state of the run');continue}
-      /* from the rewound state, the recorded inputs from frame `back` on */
-      const ev=RK.replayRec(C,REC,back,b+30);if(ev.includes('die')||C.p.dead||ORDER.indexOf(C.room)<=ORDER.indexOf(id))bad.push(f-a)}
-    ok(tried>5&&!bad.length,`${id}: rewound (up to 3 s) at ${tried} points of the run, the run's own inputs from the rewound frame still reach the next room alive${bad.length?' (fails at '+bad.join(',')+')':''}`)}
-  /* K4: the Echo is anchored, so a rewind leaves it somewhere new. The bar (Fixer A, 2026-11-07; tools/crystals_reach.mjs
-     escapeClass): from the exact rewound state he must reach K5, or leave the room (through the floor hole or the hatch
-     under the plate into K3: the room resets when he comes back, and the meter refills on the way), or die (a respawn at
-     the last torch, never a soft lock). Only "stuck alive" fails. Each point tries, in order: the run's own inputs from the
-     rewound frame, a search to K5, a search out of the room, a search to a death; all on an Undo-free clone */
-  const F4=new Set();for(let f=marks.k4+30;f<marks.k5;f+=30)F4.add(f);for(const d of [930,960])if(marks.k4+d<marks.k5)F4.add(marks.k4+d);
-  const leave4=S=>S.room!=='k4'?-1e6:Math.min(toward(33.5,19*T)(S),toward(19.5,19*T)(S));
-  const res4=[],t4=tm();
-  for(const f of [...F4].sort((a,b)=>a-b)){const C=stateAt(f);if(C.room!=='k4')continue;
-    const L0=C.undo.buf.length;rewind(C);const back=f-(L0-C.undo.buf.length)-2,R0=snapshot(C);   /* -2: rewind() ends on two live frames (the hold's last, an idle one) */
-    const r=RK.escapeClass(R0,{id:'k4',next:'k5',routePrio:into('k5',6,-12),leavePrio:leave4,replay:C=>RK.replayRec(C,REC,Math.max(0,back),marks.k5+30)});
-    res4.push({d:f-marks.k4,r,where:`${(R0.p.x/T).toFixed(1)},${(ft(R0)/T).toFixed(1)}${R0.latch.k4?' latched':''}`})}
-  const cls4=k=>res4.filter(x=>x.r.cls===k).length;
-  for(const {d,r,where} of res4)note(`k4 +${d} (at ${where}): ${r.cls}${r.how?' by '+r.how:''}${r.to?' to '+r.to:''}${r.frames!==undefined?' in '+sec(r.frames)+' s':''}${r.nodes?' ('+r.nodes+' nodes)':''}${r.tries.length?' ['+r.tries.join('; ')+']':''}`);
-  ok(res4.length>=8&&!cls4('stuck'),`k4: rewound at ${res4.length} points of the run (every 30 frames in the room, with +930 and +960), the Echo replaying wherever it was: from each exact rewound state he reaches K5 (${cls4('route')}), leaves the room alive (${cls4('leave')}) or only dies (${cls4('dies')}); stuck alive at ${cls4('stuck')}${cls4('stuck')?': +'+res4.filter(x=>x.r.cls==='stuck').map(x=>x.d).join(' +'):''} [${t4()}]`);
-  /* after the room's own things have fallen (K2's shards gone for this visit): out through the hatch or the arrival, and back */
-  const S=playState('k2',33*T,17*T-PH,{...ALL,undo:1});S.cr.q={};ROOMS.k2.g.forEach((r,y)=>{for(let x=0;x<r.length;x++)if(r[x]==='Q')S.cr.q[x+','+y]=999});run(S,3,I());
-  const down=RK.find(S,S=>S.room==='k1',{stay:['k2','k1']})>=0&&RK.find(S,S=>S.room==='k2'&&S.p.ground,{stay:['k1','k2']})>=0;
-  const fresh=down&&Object.keys((S.cr&&S.cr.q)||{}).length<=1;
-  ok(fresh&&RK.find(S,S=>S.room==='k3'&&S.p.ground,{stay:['k2','k3']})>=0,'K2 with every shard gone and no rewind left: down into K1, back up, and the room is whole again; he climbs out');
+  const NEXTI={k2:'k3',k3:'k4',k4:'k5'};
+  for(const id of ['k2','k3','k4']){const bad=[],t=tm();let tried=0,own=0,out=0;const a=marks[id],b=marks[NEXTI[id]],C0=snapshot(start);RK.replayRec(C0,REC,0,a+10);const at=[];let q=a+10;
+    for(let f=a+20;f<b;f+=30){while(q<f){at.push([q,C0.undo.n]);RK.replayRec(C0,REC,q,q+1);q++}if(C0.room!==id||!C0.items.undo||C0.undo.demo)continue;const C=snapshot(C0);tried++;
+      RK.undoOnce(C,i=>E.step(C,i,[]),tried%2?2:60);if(C.p.dead){bad.push('+'+(f-a)+' dead');continue}if(C.room!==id){out++;continue}   /* in mid-air over the seam with no footing yet: Undo refuses, he is on his way out alive */
+      const n=C.undo.buf.at(-1).n,back=(at.findLast(e=>e[1]<=n)||at[0])[0],D=snapshot(C),ev=RK.replayRec(D,REC,back,b+30);if(!ev.includes('die')&&!D.p.dead&&ORDER.indexOf(D.room)>ORDER.indexOf(id)){own++;continue}
+      const r=RK.hidden(()=>explore(noUndo(C),S=>S.room!==id,{iters:40000}));if(r.found)out++;else bad.push(`+${f-a} (${(C.p.x/T).toFixed(1)},${(ft(C)/T).toFixed(1)})`)}
+    ok(tried>5&&!bad.length,`${id}: Undo (a tap, or held a second) at ${tried} points of the run: the run's own inputs from there still finish the room (${own}) or he gets out of it alive (${out})${bad.length?'; STUCK at '+bad.join(', '):''} [${t()}]`)}
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

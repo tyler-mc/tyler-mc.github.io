@@ -2,25 +2,33 @@
    light pass (4 brightness steps); the mascot, enemies and plate/gate marks go on top so they always read. */
 import {T,VW,VH} from './state.js';
 import {AMB,ROOMS,perchOf} from './rooms/index.js';
-import {sprite,glitch,B4,levelOf,shoeX,WALK_LOOKS,IDLE_TURN,IDLE_LEAN,ANIM_ROOT,CX,SOLE} from './mascot.js';
-import {SLACK,GRACE} from './enemies.js';
+import {sprite,glitch,B4,levelOf,IDLE_TURN,IDLE_LEAN,CX,SOLE} from './mascot.js';
+import {createGait,stepGait,clearGait,gaitLook} from './gait.js';   /* which movement frame he shows (run, skid, jump, land, idle, fear), kept out of S */
+import {SLACK} from './enemies.js';
+import {drawCreature} from './enemyart.js';   /* every creature but the eel */
 import {paintDoor,drawFragments,drawHudPieces,drawOpening} from './door.js';
 import {drawFragment,fragCentre,ACCENT} from './door.js';   /* M1b: pedestal, fly-in, slot pulse */
 import {DOOR as RITE,BOB,PIECES} from './state.js';
-import {WITHER} from './chases.js';
-import {waterBody,waterCrest,waterFront,boardItem,boardHud,boardUnder,drawCrab,drawFish} from './floodart.js';   /* M3: water, the board, crab and fish */
+import {WITHER,nearness,worldX} from './chases.js';
+import {waterBody,waterCrest,waterFront,boardItem,boardHud,boardUnder} from './floodart.js';   /* M3: water, the board */
 import {tideBody,tideCrest,tideFront,drawEel} from './floodart.js';   /* the Flood chase: its tide and eel */
 import {CHASES} from './rooms/index.js';
 import {drawMolten,moltenLights} from './moltenart.js';   /* Molten: vents, embers, slag beetles */
 import {createFx,stepFx,clearFx,sprout} from './fx.js';   /* the body pulse, dust, skid and sprout lag, kept out of S */
-import {createVfx} from './vfx/vfx.js';   /* Sprite Fusion pixel VFX (MIT, Hugo Duprez): item moments, stun, Roots and Flood ambient */
+import {createAbilities} from './abilities.js';   /* the board, claws and Undo on him: poses, afterimages, wake, marks */
+import {newRoots,clearRoots,stepRoots,rootPhase,rootLook,drawRoots} from './rootart.js';   /* the root double jump: body poses, live roots, soil and leaves */
+import {newGet,clearGet,stepGet,lookGet,hopGet,dimGet,holdsBoard,holdsRing,drawGetBack,drawGetFront} from './getart.js';   /* the pickup moments: a power held up, then into him */
+import {createVfx} from './vfx/vfx.js';   /* Sprite Fusion pixel VFX (MIT, Hugo Duprez): fragments, torches, the door, stun, Roots and Flood ambient */
 import {MAXF,FEEL} from './player.js';
-import {isLiq,CW} from './liquid.js';
+import {isLiq,CW,inTide} from './liquid.js';
 import {solid,tile,sealOpen} from './engine.js';   /* the edge pose's ground is collision's own (a cycle, used only at draw time) */
 import {lavaBody,lavaCrest,crackedTile,drawVines,newRubble,stepRubble,drawRubble,clawsItem,clawsHud} from './lavaart.js';   /* Molten: lava, cracked walls, vines, the claws */
 import {feedLook} from './feed.js';   /* feeding: the chewing face, his extra leaf or flower */
 import {drawFeed} from './feedart.js';
-import * as CA from './crystalart.js';   /* Crystals: glass tiles, shard steps, receivers, locks, platforms, drifters, beams, the Echo, the pool, Undo, the sweep */
+import {hasScenery,roomLayer,PAD} from './scenery.js';   /* the Hub and the Roots: shaped terrain */
+import {backdrop,motes,FAR,MID,NEAR} from './backdrop.js';   /* ...and the parallax layers behind and in front of it */
+import {gateV,gateKey,plateDown,plateDone} from './crystals.js';   /* plates, gates */
+import * as CA from './crystalart.js';   /* Crystals: glass tiles, shard steps, receivers, locks, platforms, drifters, beams, his shadow, the pool, Undo, the sweep */
 
 const PAL={
   hub:{bg:'#121118',bg2:'#1b1a23',rock:'#3b3843',rockL:'#5a5668',rockD:'#27252e',out:'#09080c',top:'#6e6984',topL:'#8b86a0',strand:'#1f1d26'},
@@ -42,32 +50,6 @@ const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;r
 function blit(ctx,rows,x,y,pal,flip){
   for(let j=0;j<rows.length;j++){const r=rows[j];for(let i=0;i<r.length;i++){const c=r[i];if(c==='.')continue;ctx.fillStyle=pal[c];ctx.fillRect(x+(flip?r.length-1-i:i),y+j,1,1)}}
 }
-/* Enemies: hand-pixelled, INK outline, danger red in the thorns and eyes. 'w'/'e' are eye pixels (never covered
-   by root bands). Mossback is drawn lying on a floor facing +x and turned to its surface; 4 walk frames step with
-   the distance crawled, odd frames sit 1px lower on squashed legs; TURN grips an outer corner. */
-const MOSS_P={k:INK,L:'#a6d264',M:'#5f9136',m:'#355a21',b:'#7a5532',B:'#4e331c',s:'#a07c4c',S:'#6e5132',w:'#ffffff',e:RED,r:RED,R:RED2};
-const MOSS_B=[
-  '....r....r.....',
-  '...kRkkkkRk....',
-  '..kLLLLMMMMk...',
-  '.kLLLMMMMMmmk..',
-  'kLLMMMMMMMmmmk.',
-  'kLMMmMMMmMmmkkk',
-  'kMMMMMmMMmmkwek',
-  'kMmMMmMmmmmksSk',
-  '.kbbbbbbbbBkkk.',
-  '..kkkkkkkkk....'];
-const MOSS_LEG=[['..kk.....kk.kk.','..kk.....kk.kk.'],['..kk...kk..kk..'],['...kk.kk....kk.','...kk.kk.....k.'],['..kk...kk..kk..']];
-const MOSS=MOSS_LEG.map((l,f)=>f&1?['...............',...MOSS_B,...l]:[...MOSS_B,...l]);
-const MOSS_TURN=[...MOSS_B,'....kkkkk......','.....kkk.......'];
-/* Spore puff: a cream puffball under a violet spore cap; breathes in (wider) and out (squeezed, mouth open) */
-const PUFF_P={k:INK,c:'#b07fc4',C:'#7d4a93',D:'#4f2b63',o:'#f3e7c8',B:'#ece4c6',b:'#b9ae88',h:'#ffffff',w:'#ffffff',e:RED,m:'#7A0A12'};
-const PUFF_CAP=['.....kkkk.....','...kkcccCkk...','..kcoocCCoCk..','.kccooCCCCoDk.','.kcCCCCCoCCDk.','kCCoCCCCCCDDDk','kkDDDDDDDDDDkk'];
-const PUFF=[[
-  '..kBBBBBBbbk..','..khweBBwebk..','..kBeeBBeebk..','..kBBBkkBBbk..','..kBBBBBBbbk..','...kbbbbbbk...','....kkkkkk....'],[
-  '.kBBBBBBBBbbk.','.khBweBBwebbk.','.kBBeeBBeebbk.','.kBBBBkkBBbbk.','.kBBBBBBBBbbk.','..kbbbbbbbbk..','...kkkkkkkk...'],null,[
-  '...kBBBBBbk...','...kweBBwek...','...keeBBeek...','...kBkmmkbk...','...kBBkkBbk...','....kbbbbk....','.....kkkk.....']].map(b=>b&&[...PUFF_CAP,...b]);
-PUFF[2]=PUFF[0];
 /* the shrine's pedestal: a slab capital, a shaft carved with a winding root band, a stepped footing moss has crept over */
 const PED=[
   '..kkkkkkkkkkkkkkkkkk..',
@@ -106,6 +88,7 @@ function solidCh(R,tx,ty){if(tx<0||ty<0||tx>=R.w||ty>=R.h){tx=Math.max(0,Math.mi
 /* rock that stays: a cracked wall (X) can be drilled away, so rock outlines and hanging strands treat it as air */
 const rockCh=(R,tx,ty)=>solidCh(R,tx,ty)&&R.g[Math.max(0,Math.min(R.h-1,ty))][Math.max(0,Math.min(R.w-1,tx))]!=='X';
 function buildLayer(R){
+  if(hasScenery(R))return sceneryLayer(R);
   const P=PAL[R.biome]||PAL.roots,W=R.w*T,H=R.h*T,cv=mk(W,H),x=cv.getContext('2d'),img=x.createImageData(W,H),d=img.data,C={};
   for(const k in P)C[k]=rgb(P[k]);for(const k in RUB)C[k]=rgb(RUB[k]);for(const k in DOOR)C[k]=rgb(DOOR[k]);
   const put=(px,py,c)=>{if(px<0||py<0||px>=W||py>=H)return;const j=(py*W+px)*4;d[j]=c[0];d[j+1]=c[1];d[j+2]=c[2];d[j+3]=255};
@@ -154,6 +137,14 @@ function buildLayer(R){
   x.putImageData(img,0,0);
   return cv;
 }
+/* the Hub's and the Roots' own terrain (game/scenery.js), with this file's hazards, rubble and door painted into it, pixel for pixel */
+const rockSc=(R,tx,ty)=>{tx=Math.max(0,Math.min(R.w-1,tx));ty=Math.max(0,Math.min(R.h-1,ty));return !sealT(R,tx,ty)&&'#='.includes(R.g[ty][tx])};
+function sceneryLayer(R){
+  const P=PAL[R.biome],C={rub:rgb(RUB.rub),rubL:rgb(RUB.rubL),rubD:rgb(RUB.rubD),out:rgb(P.out)},rD=rgb(P.rockD),TC=[rD,rD,rD,rgb(RED2),rgb(RED2),rgb(RED),rgb(THORN_TIP)];
+  return roomLayer(R,{mk,rock:(tx,ty)=>rockSc(R,tx,ty),door:paintDoor,extra(put){
+    for(let ty=0;ty<R.h;ty++)for(let tx=0;tx<R.w;tx++){const c=R.g[ty][tx];
+      if(c==='='&&!sealT(R,tx,ty))rubbleTile(put,C,tx,ty);else if(c==='^')thorn(R,tx,ty,(px,py,j)=>put(px,py,TC[j]))}}});
+}
 /* four boulders a tile */
 function rubbleTile(put,C,tx,ty){
       for(let k=0;k<4;k++){const cx=tx*T+3+(k&1)*6+(hash(tx*4+k,ty)*2|0),cy=ty*T+3+(k>>1)*6+(hash(ty*4+k,tx)*2|0),r=3.2+hash(k,tx+ty)*.8;
@@ -170,26 +161,13 @@ function sealLayer(R){
 }
 
 /* ---------- renderer ---------- */
-/* the surf pose (mascot/anim_surf.js): he stands on the board. The frame follows his speed and the board's rise or fall, with short holds (outside S, like fx) */
-const sfs={t:-9,y:0,f:0,h:0,mount:-99,was:0,fast:0};
-function surfFrame(S){
-  const p=S.p;
-  if(sfs.t!==S.t){
-    if(!sfs.was)sfs.mount=S.t;
-    const dy=p.y-sfs.y;sfs.y=p.y;sfs.t=S.t;sfs.was=1;const ax=Math.abs(p.vx);
-    if(ax>2.95)sfs.fast=1;else if(ax<2.8)sfs.fast=0;
-    if(sfs.h>0)sfs.h--;
-    else if(dy<-.5){sfs.f=3;sfs.h=6}else if(dy>.5){sfs.f=4;sfs.h=6}
-    else sfs.f=ax<1.5?5+((S.t/5|0)&1):sfs.fast?1:0;
-  }
-  return S.t-sfs.mount<6?7:sfs.f;
-}
 export function createRenderer(cv,{reduce=false}={}){
   cv.width=VW;cv.height=VH;
   const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=false;
   const N=VW*VH,L=new Float32Array(N),BT=new Float32Array(N),layers=new WeakMap();
   for(let y=0;y<VH;y++)for(let x=0;x<VW;x++)BT[y*VW+x]=bay(x,y);
   const layer=R=>{let c=layers.get(R);if(!c){c=buildLayer(R);layers.set(R,c)}return c};
+  const backs=new WeakMap(),backOf=R=>{let b=backs.get(R);if(!b){b=backdrop(R,{mk,rock:(tx,ty)=>rockSc(R,tx,ty)});backs.set(R,b)}return b};
   const seals=new WeakMap(),sealsOf=R=>{if(!seals.has(R))seals.set(R,sealLayer(R));return seals.get(R)};
 
   function addLight(m,lx,ly,r,k){
@@ -237,41 +215,38 @@ export function createRenderer(cv,{reduce=false}={}){
     feedLook(S,s);
     if(S.say&&S.say.pose==='scared'){s.face='scared';s.blink=0;s.happy=0}   /* the host's worried line (Wakeup > Quit) */
     if(s.stage&&live(S)){const o=sprout(fx);if(o)s.sp=o}   /* A11: the sprout trails his speed (only drawn from stage 1): the atlas's leaf lag */
-    if(p.cl&&!p.dead){s.f='cling';s.dir=[p.cl,-1];s.dx=0;s.face='';s.happy=0;s.sp=0}   /* clinging (game/claws.js): one fixed pose a side, nothing else shows */
+    if(p.cl&&!p.dead){s.f='cling';s.dx=0;s.face='';s.happy=0;s.sp=0}   /* clinging: the pose is game/abilities.js's, nothing else shows */
     if(LOOK.hat&&LOOK.hat!=='none')s.hat=LOOK.hat;if(LOOK.mask)s.mask=1;   /* the OS Control Panel's hat and skull mask */
     /* the body is one authored level (mascot/body.js): the frame name picks it, and the pulse (game/fx.js, A1-A4) swaps in a squash or stretch level;
        the face keeps its size. Feet, arms and facing follow the state. */
     s.lv={idle:'rest',breath:'breath',squash:'S3',land:'S1',stretch:'T2',cling:'T2'}[s.f]||'rest';
     if(fx.k&&live(S)&&(s.f==='idle'||s.f==='breath')){const l=levelOf(fx.sy);if(l!=='rest')s.lv=l}
     s.flip=p.face<0?1:0;s.ft='stand';s.turn=IDLE_TURN;s.lean=IDLE_LEAN;   /* a 3/4 view even standing (the reference's idle): the face sits toward the way he faces, the body leans 1 px that way; the walk adds to both (mascot/anim_walk.js), so a start or stop snaps nothing */
-    /* the root jump (mascot/anim_root.js, a taller cell): the frame follows the latest burst and the fall, then the landing */
-    const rb=S.items.root&&!p.dead&&!seat&&S.mode!=='intro'?S.roots[S.roots.length-1]:null;let rf=-1;
-    if(rb&&!p.ground){rf=rb.t<4?5:rb.t<10?6:rb.t>=18?9:p.vy<-1?3+((rb.t/5|0)&1):p.vy>1?8:7;if(reduce)rf=7}
-    else if(rb&&p.ground&&p.land>0)rf=p.land>=6?10:11;
-    if(!p.surf)sfs.was=0;
-    if(rf>=0){s.pose='root:'+rf;s.arms=ANIM_ROOT.frames[rf].arms;s.rootFrame=1}
-    else if(p.surf&&!p.dead&&!p.burn&&S.mode!=='intro'&&!seat){const f=reduce?0:surfFrame(S);s.pose='surf:'+f;s.arms=undefined;s.surf=1;if(S.items.forged&&S.items.board)s.forged=1}
+    /* the board, the claws and Undo own his whole body (game/abilities.js); else the root jump (game/rootart.js): coil, whip, trail, hang; its roots are drawRoots() */
+    const ab=!seat&&!p.dead&&S.mode!=='intro'?abil.pose(S,live(S),!!rootPhase(S)):null;
+    let moving=0;
+    if(ab)Object.assign(s,ab);
+    else if(!seat&&rootLook(S,s,reduce)){}
     else if(seat){s.ft='sit';s.lv=s.f==='land'?'S1':'S2'}
-    else if(p.cl&&!p.dead){const d=p.cl>0?1:-1;s.ft='together';s.cling=d;s.flip=d<0?1:0;s.dir=[d,-1];s.arms=d>0?[30,0]:[150,180];s.dx=-4*d}   /* the hands reach 4 px further than the old nubs: he grips at arm's length, body 4 px off the wall (game/mascot.js puts the claws past them) */   /* clinging: both hands up on the wall side (flip is by his facing) */
-    else if(!p.ground&&S.mode!=='intro'){s.ft=p.vy<-1?'tuck':p.vy>2?'dangle':'loose';s.arms=p.vy<-1?[150,30]:[180,0]}
-    else if(p.walk&&!reduce){const w=WALK_LOOKS[Math.floor(p.x*p.face/FEEL.STRIDE)&7];s.ft=w.ft;s.arms=w.arms;s.turn=w.turn;s.lean=w.lean;if(s.lv==='rest'||s.lv==='breath')s.lv=w.lv}
-    else if(!seat&&p.ground&&live(S)&&fx.sk){s.pose='ground:5';s.flip=p.vx<0?1:0;s.dx=0}   /* A7: leaning back into the slide, shoes forward (mascot/anim_ground.js) */
-    else if(s.edge){s.pose=(t>>6)&1?'ground:9':'ground:8';s.flip=s.edge<0?1:0;s.arms=[180,0]}   /* A13: leaning out over the ledge, a shoe hanging */
-    else if(s.lv==='S3'||s.lv==='S2')s.ft='splay';
-    else if(s.lv==='T1'||s.lv==='T2'||s.lv==='T3')s.ft='together';
-    if(s.face==='beg'){s.face='worry';s.arms=[240,300]}
-    if(s.pose||s.cling)s.turn=s.lean=0;   /* a whole-frame pose or the cling is authored with its own face and body: no 3/4 shift on top */
+    else if(s.edge&&!p.dead&&!(p.rez>0)&&!(live(S)&&gait.land>=0)){const w=!reduce&&(t>>4)&1;s.pose=w?'ground:9':'ground:8';s.flip=s.edge<0?1:0;s.arms=w?[150,330]:[180,0]}   /* A13: leaning out over the ledge, a shoe hanging, his arms seesawing */
+    else{const C=S.chase&&S.chase.on&&CHASES[S.chase.id];   /* everything else he does on his feet or in the air: game/gait.js picks the frame, game/moveart.js holds it */
+      gaitLook(gait,S,s,{reduce,live:live(S),intro:S.mode==='intro',wet:inLiquid(S,p),free:S.mode==='play'&&!S.hint&&!S.say&&!S.slot&&!S.door&&!p.demo&&!p.bd&&!(S.feed&&S.feed.eat),
+        scare:C?{near:nearness(S),wx:worldX(S),kind:C.kind}:null});moving=1}
+    if(s.face==='beg'){s.face='worry';if(!String(s.pose).startsWith('move:'))s.arms=[240,300]}
+    if(live(S))lookGet(got,S,s);   /* a pickup held over his head (game/getart.js) */
+    if(s.pose&&!moving&&!s.undo)s.turn=s.lean=0;   /* a whole-frame pose is authored with its own face and body: no 3/4 shift on top */
     return s;
   }
   /* pulse and dust (game/fx.js): one fixed step per world step, from tick(). Not in S, so Undo and saves never hold them.
      A new room, or an S.t that does not follow the last step (warp, reset, restore()), clears them; draw() shows them only
      while S is still at the step they were made for. frozen: the world spent this step on hit-stop. */
-  const fx=createFx(),at={room:null,t:NaN},rub=newRubble(),trail=CA.newTrail();
+  const fx=createFx(),gait=createGait(),at={room:null,t:NaN},rub=newRubble(),roots=newRoots(),got=newGet(),trail=CA.newTrail(),abil=createAbilities({reduce});
   const vfx=createVfx({reduce,mk,rooms:ROOMS,PIECES,fragCentre,T,VW,VH,isLiq});   /* outside S too; it clears on the same room/S.t test */
   const live=S=>S.room===at.room&&S.t===at.t;
   function step(S,ev,frozen){
     const p=S.p,R=ROOMS[S.room];
-    if(S.room!==at.room||S.t!==at.t+1)clearFx(fx);
+    if(S.room!==at.room||S.t!==at.t+1){clearFx(fx);clearRoots(roots);clearGet(got)}
+    if(S.t!==at.t+1)clearGait(gait);
     at.room=S.room;at.t=S.t;
     stepRubble(rub,S,ev);   /* a drill's rubble (game/lavaart.js) */
     if(R&&R.biome==='crystals')CA.stepTrail(trail,S);   /* the pool's reflection: his last LAG positions, kept here (never in S) */
@@ -282,6 +257,10 @@ export function createRenderer(cv,{reduce=false}={}){
     /* a jump has already moved him up by vy this step, so its dust goes where his feet left the ground; no dust under water */
     stepFx(fx,wet?ev.filter(e=>e!=='land'):ev,{hit:frozen??S.hit>0,reduce,lv:p.lv,MAXF,feetX:fx0,feetY:fy0-(ev.includes('jump')?p.vy:0),
       ground:!!p.ground,skid:!!p.ground&&p.face*p.vx<-.2,vx:p.dead||p.carry?0:p.vx});
+    stepGait(gait,S,ev,{hit:frozen??S.hit>0,reduce});
+    abil.step(S,ev,frozen??S.hit>0,R,look);   /* after the gait, so the poses it logs for Undo are this step's */
+    stepRoots(roots,S,ev,{R,solid:solidCh,frozen:frozen??S.hit>0,reduce});
+    stepGet(got,S,ev,{R,solid:solidCh,frozen:frozen??S.hit>0,reduce});
     vfx.step(S,ev,frozen,R);
   }
   /* a ledge under only the box's outer px (his feet are at x+2..5 and x+12..15): the side of the drop, 1 or -1, else 0.
@@ -294,6 +273,8 @@ export function createRenderer(cv,{reduce=false}={}){
     if(on(x+2)||on(x+5)||on(x+12)||on(x+15))return 0;
     return on(x)||on(x+1)?1:on(x+16)||on(x+17)?-1:0;
   }
+  /* his middle is under the surface: he swims */
+  const inLiquid=(S,p)=>isLiq(tile(ROOMS[S.room],Math.floor((p.x+9)/T),Math.floor((p.y+12)/T)))||inTide(S.liq,p.x+9,p.y+12);
   const hubTorch=()=>{const h=ROOMS.hub.torches[0];return {x:h.tx*T+6,y:h.ty*T+6}};
   let LOOK={};
 
@@ -301,26 +282,35 @@ export function createRenderer(cv,{reduce=false}={}){
     const p=S.p,t=S.t,lay=layer(R),sh=reduce?0:S.cam.sh;
     const ox=Math.round(S.cam.x+(sh?(Math.random()-.5)*2*sh:0)),oy=Math.round(S.cam.y+(sh?(Math.random()-.5)*2*sh:0));
     const torchKey=tt=>S.torches[R.id+':'+tt.tx+','+tt.ty];
-    ctx.fillStyle='#000';ctx.fillRect(0,0,VW,VH);
-    ctx.drawImage(lay,-ox,-oy);
+    /* the Hub and the Roots stand in front of a backdrop. In the Roots it goes in behind everything after the light pass
+       (his light does not reach that far); in the Hub before it, so the dark opening hides the hall too. The room editor gets a flat one */
+    const sc=hasScenery(R),late=sc&&!S.edit&&R.biome!=='hub',B=sc&&!S.edit?backOf(R):null;
+    /* reduced motion: the far layers hold one view (the room's middle) and the near one is left out, so nothing slides at its own speed */
+    const bx=reduce?(R.w*T-VW)/2:ox,by=reduce?(R.h*T-VH)/2:oy;
+    const back=(c,f)=>ctx.drawImage(c,-Math.round(Math.max(0,Math.min(R.w*T-VW,bx))*f),-Math.round(Math.max(0,Math.min(R.h*T-VH,by))*f));
+    /* past the room's sides and floor (a camera shake) stays black, not backdrop */
+    const rim=()=>{const W=R.w*T,H=R.h*T;ctx.fillStyle='#000';if(ox<0)ctx.fillRect(0,0,-ox,VH);if(ox>Math.max(0,W-VW))ctx.fillRect(W-ox,0,VW-W+ox,VH);if(oy>Math.max(0,H-VH))ctx.fillRect(0,H-oy,VW,VH-H+oy)};
+    if(late)ctx.clearRect(0,0,VW,VH);else{ctx.fillStyle=sc?PAL[R.biome].bg2:'#000';ctx.fillRect(0,0,VW,VH);if(B){back(B.far,FAR);back(B.mid,MID);if(B.beams){ctx.drawImage(B.beams,-ox,-oy);motes(ctx,ox,oy,t,reduce)}rim()}}
+    if(sc)ctx.drawImage(lay,-ox,-oy-PAD*T);
+    else ctx.drawImage(lay,-ox,-oy);
     /* the camera looks a little above an open ceiling (a ledge just under it): the top row of tiles carries on upward */
-    for(let y=-oy-T;y>-T;y-=T)ctx.drawImage(lay,ox,0,VW,T,0,y,VW,T);
+    if(!sc)for(let y=-oy-T;y>-T;y-=T)ctx.drawImage(lay,ox,0,VW,T,0,y,VW,T);
     const X=v=>Math.round(v)-ox,Y=v=>Math.round(v)-oy,vis=(x,y,m=24)=>x>ox-m&&x<ox+VW+m&&y>oy-m&&y<oy+VH+m;
     waterBody(ctx,S,R,ox,oy,t);   /* liquid surfaces from S.liq (game/floodart.js) */
     lavaBody(ctx,S,R,ox,oy,t,reduce);   /* Molten's lava (game/lavaart.js) */
     tideBody(ctx,S,R,ox,oy);   /* a chase's tide (game/tide.js) */
     const cry=R.biome==='crystals';
-    if(cry)CA.drawReflection(ctx,S,R,trail,ox,oy,t,reduce);   /* the still pool shows him 2 s late (the Echo, foreshadowed) */
+    if(cry)CA.drawReflection(ctx,S,R,trail,ox,oy,t,reduce);   /* the still pool shows him 2 s late (his shadow, foreshadowed) */
     /* seals: rubble until its fragment is in the door; between the fragment landing and the crumble it shakes */
     {const sl=sealsOf(R);if(sl)for(const k in sl){if(sealOpen(S,k))continue;const w=S.placed&&S.placed[PIECES.indexOf(k)]&&!reduce?((t>>1)&1?1:-1):0;ctx.drawImage(sl[k],-ox+w,-oy)}}
     /* dynamic tiles */
     for(let ty=0;ty<R.h;ty++)for(let tx=0;tx<R.w;tx++){
       const c=R.g[ty][tx];if(c==='.'||c==='#')continue;
       const x=tx*T-ox,y=ty*T-oy;if(x<-T||y<-T||x>VW||y>VH)continue;
-      if(c==='~'||c==='L'||c==='Q'||c==='W'||c==='Y'||c==='Z'||c==='R'||c==='D'){}   /* drawn above by waterBody and lavaBody; Crystals: W Y are entities, Z a marker, Q R D drawn after the light */
+      if(c==='~'||c==='L'||c==='Q'||c==='W'||c==='Y'||c==='R'||c==='D'){}   /* drawn above by waterBody and lavaBody; Crystals: W Y are entities, Q R D drawn after the light */
       else if(c==='X')crackedTile(ctx,S,R,PAL[R.biome]||PAL.roots,tx,ty,x,y,t,reduce);   /* cracked rock, gone once drilled (game/lavaart.js) */
-      else if(c==='G'){const hgt=Math.round(T*(1-S.gate));if(hgt>0){for(const bx of [1,5,9]){ctx.fillStyle='#6b4a2b';ctx.fillRect(x+bx,y,2,hgt);ctx.fillStyle='#8a6440';ctx.fillRect(x+bx,y,1,hgt)}ctx.fillStyle='#3a2a1d';if(hgt>6)ctx.fillRect(x,y+4,T,2)}}
-      else if(c==='P'){const down=S.plate;ctx.fillStyle='#47444f';ctx.fillRect(x,y+T-2,T,2);ctx.fillStyle='#8a8698';ctx.fillRect(x+1,y+(down?T-3:T-5),T-2,down?1:3);if(!down){ctx.fillStyle='#6a6676';ctx.fillRect(x+1,y+T-4,T-2,2)}ctx.fillStyle=down?'#dff7ff':'#5b6a70';ctx.fillRect(x+5,y+(down?T-3:T-5),2,1)}
+      else if(c==='G'){const hgt=Math.round(T*(1-gateV(S,R,tx,ty)));if(hgt>0){for(const bx of [1,5,9]){ctx.fillStyle='#6b4a2b';ctx.fillRect(x+bx,y,2,hgt);ctx.fillStyle='#8a6440';ctx.fillRect(x+bx,y,1,hgt)}ctx.fillStyle='#3a2a1d';if(hgt>6)ctx.fillRect(x,y+4,T,2)}}
+      else if(c==='P'){const down=plateDown(S,R.plates.find(q=>q.tx===tx&&q.ty===ty));ctx.fillStyle='#47444f';ctx.fillRect(x,y+T-2,T,2);ctx.fillStyle='#8a8698';ctx.fillRect(x+1,y+(down?T-3:T-5),T-2,down?1:3);if(!down){ctx.fillStyle='#6a6676';ctx.fillRect(x+1,y+T-4,T-2,2)}ctx.fillStyle=down?'#dff7ff':'#5b6a70';ctx.fillRect(x+5,y+(down?T-3:T-5),2,1)}
       else if(c==='T'){
         const lit=torchKey({tx,ty}),dark=R.id==='hub'&&!S.lit;
         ctx.fillStyle='#2b2a30';ctx.fillRect(x+3,y+9,6,2);ctx.fillStyle='#6b4a2b';ctx.fillRect(x+5,y+4,2,6);
@@ -341,7 +331,7 @@ export function createRenderer(cv,{reduce=false}={}){
     const vl=live(S)&&vfx.live()>0;
     if(vl)vfx.drawLit(ctx,ox,oy);   /* map.js slot 'lit': under the light pass, so the room darkens it (nothing is 'lit' by default) */
     /* light */
-    const amb=R.id==='hub'?(S.lit?Math.min(1,S.litT/60):0):(AMB[R.biome]??.4);
+    const amb=(R.id==='hub'?(S.lit?Math.min(1,S.litT/60):0):(AMB[R.biome]??.4))*(live(S)?1-.45*dimGet(got,reduce):1);   /* the room draws back while he holds a power up */
     if(amb<1){
       L.fill(0);
       const pcx=p.x+9-ox,pcy=p.y+14-oy;
@@ -370,6 +360,9 @@ export function createRenderer(cv,{reduce=false}={}){
       }
     }
 
+    if(late){ctx.globalCompositeOperation='destination-over';
+      const dk=live(S)?.45*dimGet(got,reduce):0;if(dk>0){ctx.fillStyle=`rgba(0,0,0,${dk})`;ctx.fillRect(0,0,VW,VH)}   /* it draws back with the room while he holds a power up */
+      rim();back(B.mid,MID);back(B.far,FAR);ctx.globalCompositeOperation='source-over'}
     if(vl)vfx.drawBack(ctx,ox,oy);   /* 'emissive' back layers: after the light; under the water crest, plates, enemies and him */
     waterCrest(ctx,S,ox,oy,t,amb<1?L:null,amb,reduce);   /* the surface line reads in the dark */
     lavaCrest(ctx,S,ox,oy,t,amb<1?L:null,amb,reduce);
@@ -378,7 +371,7 @@ export function createRenderer(cv,{reduce=false}={}){
     /* the thorn that got him flashes white like an enemy would (steady under reduced motion) */
     const blinkOn=reduce||(t>>1)&1;
     if(p.dead&&Array.isArray(S.flash)&&blinkOn){ctx.fillStyle='#fff';thorn(R,S.flash[0],S.flash[1],(px,py)=>ctx.fillRect(px-ox,py-oy,1,1))}
-    /* enemies: drawn after the light so they always read. k: colour amount (1 full, 0 grey while wrapped, -1 flash) */
+    /* enemies: drawn after the light so they always read (game/enemyart.js) */
     drawVines(ctx,S,ox,oy,t,reduce);drawRubble(ctx,rub,S,PAL[R.biome]||PAL.roots,ox,oy);   /* the claws' vines and a drill's rubble (game/lavaart.js) */
     if(cry){   /* Crystals (game/crystalart.js): receivers and locks (their rings read in any light), then every beam under the drifters */
       for(let ty=Math.max(0,Math.floor(oy/T));ty<=Math.min(R.h-1,Math.floor((oy+VH)/T)+1);ty++)for(let tx=Math.max(0,Math.floor(ox/T));tx<=Math.min(R.w-1,Math.floor((ox+VW)/T));tx++)
@@ -391,19 +384,9 @@ export function createRenderer(cv,{reduce=false}={}){
       if(e.mol)return drawMolten(ctx,S,R,e,ox,oy,t,reduce,p.dead&&S.flash===i&&blinkOn);   /* Molten (game/moltenart.js): its own culling */
       if(e.cr&&e.k==='plat'){if(e.x<ox+VW+8&&e.x+e.w>ox-8&&vis(e.x,e.y))CA.drawPlat(ctx,e,X(e.x),Y(e.y));return}   /* a moving glass platform (soft: before the Flood branch) */
       if(!vis(e.x,e.y))return;
-      const fl=p.dead&&S.flash===i&&blinkOn,jit=e.grace&&!reduce?((t>>1)&1?1:-1):0,bx=X(e.x)+jit,by=Y(e.y);
-      if(e.cr){const k=fl?-1:!e.wrap?1:e.wrap<SLACK?1-e.wrap/SLACK:0,M=CA.drawPrism(ctx,e,bx,by,t,(c,x,y)=>k<0?'#fff':shade(c,x,y,k));   /* the prism drifter */
-        if(!fl&&e.wrap)wrapped(ctx,M,e,t,reduce);else if(!fl&&e.grace)snapped(ctx,M,e);return}
-      if(e.soft)return (e.k==='crab'?drawCrab:drawFish)(ctx,e,bx,by,t,fl?-1:1,reduce);   /* Flood (game/floodart.js) */
-      const k=fl?-1:!e.wrap?1:e.wrap<SLACK?1-e.wrap/SLACK:0,M=(e.k==='moss'?drawMoss:drawPuff)(ctx,e,bx,by,t,k);
-      if(fl)return;
-      if(e.wrap)wrapped(ctx,M,e,t,reduce);
-      else if(e.grace)snapped(ctx,M,e);
-      else if(e.k==='puff'&&!reduce)spores(ctx,e,bx,by);
+      drawCreature(ctx,S,e,ox,oy,t,reduce,p.dead&&S.flash===i&&blinkOn);
     });
-    /* the Echo (game/echo.js): his dark silhouette 2 s behind; as a root-wrapped step it carries the root bands */
-    if(cry&&S.edit)CA.echoMarker(ctx,R,ox,oy);   /* the room editor only: where the Echo starts (Z) */
-    if(cry&&S.echo&&S.echo.on){const M=CA.drawEcho(ctx,S,R,ox,oy,t,reduce,p.dead&&S.flash==='echo'&&blinkOn);if(M&&S.echo.wrap>0)wrapped(ctx,M,{wrap:S.echo.wrap},t,reduce)}
+    if(S.echo&&S.echo.on)CA.drawEcho(ctx,S,R,ox,oy,t,reduce);   /* his shadow, doing what he undid (game/echo.js) */
     /* M1b: the thorn wall over everything but him; the fragment's ghost in its recess, its flight there, the slot's pulse */
     if(S.chase&&S.chase.id==='crystals'){}   /* the sweep's void is drawn over him, below */
     else if(S.chase&&!(CHASES[S.chase.id]&&(CHASES[S.chase.id].tide||CHASES[S.chase.id].kind)))thornWall(ctx,S,R,ox,oy,t,reduce,p.dead&&S.flash==='chase'&&blinkOn);
@@ -411,28 +394,29 @@ export function createRenderer(cv,{reduce=false}={}){
     if(R.id==='hub'&&S.door)drawOpening(ctx,S,ox,oy,mk,Math.min(1,S.doorT/RITE.open),reduce);   /* all four are in: the door opens (game/door.js) */
     if(R.id==='hub'&&!(reduce&&S.door))slotFx(ctx,S,ox,oy,t,reduce);
     drawFeed(ctx,S,ox,oy,t,reduce);   /* plants dropped in from the desktop, a let-go leaf or flower, a spat-out seed (game/feedart.js) */
-    /* root strands run from his shoes to their tips every frame */
-    const st0=look(S),sx=Math.round(p.x)+9-CX-ox,sy=Math.round(p.y)+23-SOLE-oy,fy=sy+SOLE+1;   /* the cell's soles (row SOLE) land on the box's last row */
-    const feet=shoeX(st0.ft,st0.flip).map(x=>[sx+Math.round(x),fy]);
+    const st0=look(S),sx=Math.round(p.x)+9-CX-ox,sy=Math.round(p.y)+23-SOLE-oy+(st0.dy|0);   /* the cell's soles (row SOLE) land on the box's last row */
     /* dust at his feet (A5, A6), behind him: specks in the room's light rock tones, a 3 px one rounded, dithering away with age */
     if(live(S)&&fx.puffs.length){const P=PAL[R.biome]||PAL.roots;
       for(const q of fx.puffs){const x=X(q.x-q.w/2),y=Y(q.y)-q.w,a=q.t/q.life;if(bay(x,y)<a)continue;ctx.fillStyle=a<.4?P.topL:P.rockL;
         if(q.w>2){ctx.fillRect(x+1,y,1,3);ctx.fillRect(x,y+1,3,1)}else ctx.fillRect(x,y,q.w,q.w)}}
-    if(!p.dead&&!p.hide)strands(ctx,S,R,feet,ox,oy,t,st0.rootFrame);
+    abil.back(ctx,S,ox,oy);
+    drawRoots(ctx,roots,S,R,st0,ox,oy,t,{solid:solidCh,reduce,live:live(S)});
+    if(live(S))drawGetBack(ctx,got,S,ox,oy,t,reduce);
 
     /* the mascot */
     /* reduced motion: no mac/buddy flicker, no glitch, and steady dimming in place of the death and invulnerable blinks */
-    if(!p.hide&&!(!reduce&&p.inv>0&&!p.rez&&(p.inv>>2)&1)){
-      let st=st0,x=sx,y=sy,c,k=0;
+    if(!p.hide&&!(!reduce&&p.inv>0&&!p.rez&&!abil.safe(S)&&(p.inv>>2)&1)){
+      let st=st0,x=sx,y=sy+(live(S)?hopGet(got,reduce):0),c,k=0;
       if(p.gl>0&&S.mode==='intro'&&!reduce)st=(t>>2)&1?{mac:1}:look({...S,p:{...p,mac:0}}),k=.35+((t*7)%5)/10;
-      else if(p.dead)k=reduce?0:.6+(18-p.dead)/18*.4;
+      else if(p.dead)k=reduce?0:p.dead>12?.12:.3+(12-p.dead)/12*.7;   /* the hit pose reads for a tenth of a second, then he breaks up */
       else if(p.rez>0)k=reduce?0:p.rez/12*.9;
       if(st.mac)y+=2;
-      boardUnder(ctx,S,ox,oy,t,reduce,st.surf);   /* under him: he stands on it (the surf frames carry their own board) */
-      if(reduce)ctx.globalAlpha=p.dead?.35:p.inv>0?.6:1;
+      if(!(live(S)&&holdsBoard(got)))boardUnder(ctx,S,ox,oy,t,reduce,st.board);   /* under him: he stands on it (the surf and dash frames carry their own board) */
+      if(reduce)ctx.globalAlpha=p.dead?.35:p.inv>0&&!abil.safe(S)?.6:1;
       if(k){c=glitch(sprite(st),k,t);x-=4}
       else c=sprite(st);
       ctx.drawImage(c,x,y);
+      if(live(S))drawGetFront(ctx,got,S,st,x,y,ox,oy,t,reduce,(X,Y)=>blit(ctx,SEED,X,Y,SEED_P));
       if(!p.surf){waterFront(ctx,S,R,ox,oy,p);tideFront(ctx,S,ox,oy,p)}   /* swimming: the water in front of him */
       ctx.globalAlpha=1;
       if(S.mode==='dark'&&!p.dead&&S.match>0){
@@ -440,11 +424,14 @@ export function createRenderer(cv,{reduce=false}={}){
         ctx.fillStyle='#c9a36a';ctx.fillRect(hx,hy+2,1,5);ctx.fillStyle='#F08A2A';ctx.fillRect(hx-1,hy-1+(f&1),3,3);ctx.fillStyle=YEL;ctx.fillRect(hx,hy+(f===2?0:1),1,2);
       }
     }
+    abil.front(ctx,S,ox,oy);
     if(vl)vfx.drawFront(ctx,ox,oy);   /* 'emissive' front layers: over him, under the HUD */
+    if(B&&B.near&&!reduce)ctx.drawImage(B.near,-Math.round(Math.max(0,Math.min(R.w*T-VW,ox))*NEAR),R.h*T-B.near.height-oy);   /* the near layer: over solid floor only */
     if(cry)CA.voidCorners(ctx,R,ox,oy,t,reduce);   /* K9 (R.erase): the world's corners already missing */
     CA.sweepVoid(ctx,S,R,ox,oy,t,reduce);   /* the delete sweep (S.chase.id 'crystals', any room it reaches): everything above its front is gone */
     CA.rewindLook(ctx,S,t,reduce);   /* Undo: the view drains and runs back (only while S.undo.on, and a short fade after) */
-    CA.undoRing(ctx,S,ox,oy,t,reduce);   /* the Undo meter: a ring of pixels round him */
+    if(!(live(S)&&holdsRing(got)))CA.undoRing(ctx,S,ox,oy,t,reduce);   /* Undo's dial round him, under him while it runs */
+    abil.rewind(ctx,S,ox,oy,st0,sx,sy);
     /* HUD: what he carries */
     if(S.lit){
       let hx=4;
@@ -458,61 +445,30 @@ export function createRenderer(cv,{reduce=false}={}){
   return {draw,step,look,setLook(l){LOOK={...(l||{})}},vfx};   /* look: for node tests; vfx: the dev panel can spawn effects */
 }
 
-/* plate -> gate: the same cyan marks on the plate, on a socket over the gate, and on a vein through the floor between
-   them (when they share a floor). Held (or latched open), the marks light and a pulse runs along the vein to the gate. */
-const LINK={off:'#2c5a61',dim:'#3f8590',on:'#7fe8f4',hi:'#e6fdff'};
+/* plate -> gate (or crystal lock) of the same id: the same cyan marks on the plate, on a socket over the gate, and on a vein
+   through the floor between them (when they share a floor; to a lock overhead it turns up under the lock's edge). Held (or
+   open for good), the marks light and a pulse runs along the vein away from the plate. */
+const LINK={off:'#3a7480',dim:'#58aab6',on:'#7fe8f4',hi:'#e6fdff'};
 function links(ctx,S,R,ox,oy,t,reduce){
-  const on=S.plate||(S.latch&&S.latch[R.id]),beat=!S.plate||reduce?0:(t>>3)&1,mark=on?(beat?LINK.hi:LINK.on):LINK.dim;
   const px=(x,y,c,w=1,h=1)=>{ctx.fillStyle=c;ctx.fillRect(x-ox,y-oy,w,h)};
-  const cols={};for(const g of R.gates){const c=cols[g.tx]||(cols[g.tx]={top:g.ty,bot:g.ty});c.top=Math.min(c.top,g.ty);c.bot=Math.max(c.bot,g.ty)}
-  for(const {tx,ty} of R.plates){
-    const x=tx*T,y=ty*T;px(x+3,y+(S.plate?T-3:T-5),mark,6,1);
-    for(const gx in cols){const g=cols[gx];if(g.bot!==ty)continue;
-      const a=Math.min(+gx*T+T,x),b=Math.max(+gx*T,x+T),vy=(ty+1)*T+3;
-      for(let vx=a;vx<b;vx+=2){const d=(((x-vx)*(+gx*T<x?1:-1)-(t*1.5|0))%48+48)%48,run=on&&!reduce&&S.plate&&d<8;px(vx,vy,on?(run?LINK.hi:LINK.on):LINK.off)}}
+  const cols={},lit={};for(const g of R.gates){const c=cols[g.tx]||(cols[g.tx]={id:g.id,top:g.ty,bot:g.ty});c.top=Math.min(c.top,g.ty);c.bot=Math.max(c.bot,g.ty)}
+  for(const pl of R.plates){
+    const {tx,ty,id}=pl,x=tx*T,y=ty*T,down=plateDown(S,pl),on=down||plateDone(S,R,pl),beat=!down||reduce?0:(t>>3)&1;lit[id]=lit[id]||down;
+    px(x+3,y+(down?T-3:T-5),on?(beat?LINK.hi:LINK.on):LINK.dim,6,1);
+    /* one 2 px mark of the vein, d px along it from the plate */
+    const mark=(X,Y,s)=>{const d=((s-(t*1.5|0))%48+48)%48;px(X,Y,on?(down&&!reduce&&d<8?LINK.hi:LINK.on):LINK.off)},vy=(ty+1)*T+3;
+    const run=(a,b)=>{for(let vx=a;vx<b;vx+=2)mark(vx,vy,Math.abs(x-vx))};
+    for(const gx in cols){const g=cols[gx];if(g.bot===ty&&g.id===id)run(Math.min(+gx*T+T,x),Math.max(+gx*T,x+T))}
+    const lk=R.locks.filter(l=>l.id===id);if(lk.length){
+      const a=Math.min(...lk.map(l=>l.tx))*T,b=(Math.max(...lk.map(l=>l.tx))+1)*T,vx=x<(a+b)/2?a+3:b-5,top=(Math.max(...lk.map(l=>l.ty))+1)*T;
+      run(Math.min(x,vx),Math.max(x+T,vx+2));for(let v=vy-2;v>=top;v-=3)mark(vx,v,Math.abs(x-vx)+vy-v)}
   }
-  const hgt=Math.round(T*(1-S.gate));
-  for(const gx in cols){const x=+gx*T,y=cols[gx].top*T;px(x+2,y-4,INK,8,4);px(x+3,y-3,mark,6,2);if(on&&!beat)px(x+4,y-3,LINK.hi,2,1);
-    if(hgt>6)for(let ty=cols[gx].top;ty<=cols[gx].bot;ty++)px(x+5,ty*T+4,mark,2,2)}
+  for(const gx in cols){const g=cols[gx],x=+gx*T,y=g.top*T,on=lit[g.id]||S.latch&&S.latch[gateKey(R,g.id)],beat=!lit[g.id]||reduce?0:(t>>3)&1,mark=on?(beat?LINK.hi:LINK.on):LINK.dim,hgt=Math.round(T*(1-gateV(S,R,+gx,g.top)));
+    px(x+2,y-4,INK,8,4);px(x+3,y-3,mark,6,2);if(on&&!beat)px(x+4,y-3,LINK.hi,2,1);
+    if(hgt>6)for(let ty=g.top;ty<=g.bot;ty++)px(x+5,ty*T+4,mark,2,2)}
 }
 
-/* ---------- enemies ---------- */
-/* a wrapped enemy goes a cold grey so the green roots read; k is how much colour is back (Bayer-dithered in) */
-const GREY=new Map();
-function shade(c,x,y,k){
-  if(k>=1||(k>0&&bay(x,y)<k))return c;
-  let g=GREY.get(c);
-  if(!g){const [r,gg,b]=rgb(c),l=(r*.3+gg*.59+b*.11)*.5+(c===INK?0:62);g=`rgb(${l*.88|0},${l*.93|0},${Math.min(255,l*1.1)|0})`;GREY.set(c,g)}
-  return g;
-}
-/* plot a char grid pixel by pixel; at(i,j) gives the screen pixel. k: 1 colour, 0 grey, -1 white (the death flash).
-   Returns the silhouette (key -> char) and its centre, which the root bands are clipped to. */
-const key=(x,y)=>(y+64)*4096+x+64;
-function plot(ctx,rows,pal,at,k){
-  const m=new Map();let sx=0,sy=0;
-  for(let j=0;j<rows.length;j++){const r=rows[j];for(let i=0;i<r.length;i++){const c=r[i];if(c==='.')continue;
-    const [x,y]=at(i,j);ctx.fillStyle=k<0?'#fff':shade(pal[c],x,y,k);ctx.fillRect(x,y,1,1);m.set(key(x,y),c);sx+=x;sy+=y}}
-  return {m,cx:sx/m.size,cy:sy/m.size};
-}
-/* Mossback, turned to match its surface g and heading m; the sprite's last row sits on the surface */
-function drawMoss(ctx,e,bx,by,t,k){
-  const arc=e.len>T&&e.p>=6&&e.p<6+Math.PI*2,rows=arc?MOSS_TURN:MOSS[e.wrap||e.grace?1:e.len?(e.p/3|0)&3:(t>>5)&1];
-  const W=rows[0].length,H=rows.length,cx=bx+e.w/2,cy=by+e.h/2,h=!(e.len>T&&e.p>=6+Math.PI);
-  const gx=h?e.ogx:e.gx,gy=h?e.ogy:e.gy,mx=h?e.omx:e.mx,my=h?e.omy:e.my;
-  const M=plot(ctx,rows,MOSS_P,(i,j)=>{const u=i+.5-W/2,v=j+.5-H/2+(8-H)/2;return [Math.floor(cx+u*mx+v*gx),Math.floor(cy+u*my+v*gy)]},k);
-  M.ux=-gx;M.uy=-gy;return M;
-}
-/* Spore puff: breath frame from its bob phase (in on the way up, out at the top) */
-function drawPuff(ctx,e,bx,by,t,k){
-  const f=e.wrap||e.grace?0:((e.ph/(Math.PI*2))%1)*4|0,M=plot(ctx,PUFF[f],PUFF_P,(i,j)=>[bx-1+i,by-2+j],k);
-  M.ux=0;M.uy=-1;return M;
-}
-/* spores puffed out on the breath out, drifting down and thinning */
-function spores(ctx,e,bx,by){
-  const a=((e.ph/(Math.PI*2))%1+.25)%1;if(a>.7)return;
-  for(let n=0;n<4;n++){const x=Math.round(bx+6+(n-1.5)*(1+a*7)),y=Math.round(by+9+a*(8+n%2*4));if(bay(x,y)<a*1.3)continue;
-    ctx.fillStyle=n&1?PUFF_P.c:PUFF_P.o;ctx.fillRect(x,y,1,1)}
-}
+/* ---------- the Echo's root bands (the creatures: game/enemyart.js) ---------- */
 /* Root bands, wound like rope: thick bright front bands on one diagonal over darker back bands on the other,
    inside the body's INK outline and out over a 1px rim where they wrap round it, each front band casting an INK edge;
    eyes stay clear.
@@ -540,57 +496,7 @@ function wrapped(ctx,M,e,t,reduce){
     for(let n=0;n<2;n++){const a=(reduce?0:t*.12)+n*Math.PI,c=Math.cos(a)*4,s=Math.sin(a)*1.5,x=Math.round(cx+px*c-M.ux*s),y=Math.round(cy+py*c-M.uy*s);
       ctx.fillStyle=Math.sin(a)>0?'#ffffff':'#9db0a8';ctx.fillRect(x,y,1,1);if(Math.sin(a)>0){ctx.fillStyle=RB.g;ctx.fillRect(x-1,y,1,1);ctx.fillRect(x+1,y,1,1);ctx.fillRect(x,y-1,1,1);ctx.fillRect(x,y+1,1,1)}}}
 }
-/* just let go: snapped root bits fly off while it shakes itself free */
-function snapped(ctx,M,e){
-  const a=GRACE-e.grace;if(a>22)return;
-  for(let n=0;n<6;n++){const an=n*1.05+.5,x=Math.round(M.cx+Math.cos(an)*(4+a*.8)),y=Math.round(M.cy+Math.sin(an)*(3+a*.5)+a*a*.03);
-    if(bay(x,y)<a/22)continue;ctx.fillStyle=n&1?RS.g:RS.d;ctx.fillRect(x,y,2,1)}
-}
 
-/* ---------- root strands and shoes ---------- */
-/* how far a burst's strands have drawn back into the shoes: from t 18, or fast once he lands (0..1) */
-const back=b=>Math.max(b.t>18?(b.t-18)/10:0,(b.g||0)/5);
-/* six strands fan down and out inside the burst's hit box (engine burst(): 8+t*.9 each side, 6+t*3 deep). A tip that
-   meets ground, or an enemy the burst hit, holds there while he rises, so the strand stretches from his foot; a loose
-   tip hangs from the foot and trails behind as he flies up. */
-const FAN=[[-1,.4],[-.6,1],[.6,1],[1,.4]];
-function strands(ctx,S,R,feet,ox,oy,t,framed){
-  const p=S.p,all=[];
-  for(const b of S.roots){
-    const r=back(b);if(r>=1)continue;
-    const n=Math.min(b.t,10),hw=8+n*.9,hh=6+n*3;
-    const tips=FAN.map(([fx,fy],k)=>{const wx=b.x+fx*hw,wy=b.y-4+fy*hh,dx=wx-b.x,dy=wy-b.y,d=Math.hypot(dx,dy);let g=null;
-      for(let s=3;s<=d;s++){const x=b.x+dx*s/d,y=b.y+dy*s/d;if(solidCh(R,Math.floor(x/T),Math.floor(y/T))){g=[x,y];break}}
-      return {k,wx,wy,g,e:null}});
-    for(const i of b.hit){const e=S.ens[i];if(!e)continue;const ex=e.x+e.w/2,ey=e.y+e.h/2,dd=q=>Math.hypot(q.wx-ex,q.wy-ey);
-      tips.filter(q=>!q.e).sort((a,c)=>dd(a)-dd(c)).slice(0,2).forEach(q=>q.e=e)}
-    for(const q of tips){const [fx,fy]=feet[q.k<FAN.length/2?0:1],e=q.e,cl=(v,a,b)=>v<a?a:v>b?b:v;
-      /* a held enemy is gripped at the near edge of its box, so the strand meets its bands without hiding it */
-      const hold=r>0?null:e?[cl(fx+ox,e.x+2,e.x+e.w-2),cl(fy+oy,e.y+1,e.y+e.h-1)]:q.g;
-      const tx=hold?hold[0]-ox:fx+q.wx-b.x,ty=hold?hold[1]-oy:fy+q.wy-b.y+4+Math.max(0,-p.vy)*1.2+Math.max(0,b.t-10)*.4;
-      /* drawing back: the whole strand shrinks into the sole, so the tip keeps its curl */
-      if(framed&&!hold)continue;   /* the root frame already draws the loose roots */
-      const v=1-r,sx0=fx+1,sy0=fy-1;all.push(curve(sx0,sy0,sx0+(tx-sx0)*v,sy0+(ty-sy0)*v,q.k,t,!!hold))}
-  }
-  /* thin earthy roots, secondary to the shoes: a 1px shadow, brown from the sole, greening to the tip */
-  for(const pts of all)for(const [x,y,w] of pts){ctx.fillStyle=ROOT.out;ctx.fillRect(x+1,y+1,w,w);ctx.fillRect(x-1,y,1,w)}
-  for(const pts of all)for(const [x,y,w,u] of pts){ctx.fillStyle=u>.86?ROOT.tip:u>.7?ROOT.olive:(x+y)%4?ROOT.b:ROOT.hi;ctx.fillRect(x,y,w,w)}
-}
-const ROOT={out:'#22160d',b:'#7a5030',hi:'#a2744a',olive:'#7d8a38',tip:'#9fd45a'};
-/* foot to tip: a gently sagging quadratic that stops a little short and curls over at the end (a loose tip curls
-   outward, a gripping one hooks round its hold) */
-function curve(x0,y0,x1,y1,k,t,hold){
-  const dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy)||1,wv=Math.sin(k*1.9+t*.2)*(hold?.8:1.6),sag=hold?Math.min(5,len*.1):1;
-  const f=hold?.92:.8,ex=x0+dx*f,ey=y0+dy*f,cx=(x0+ex)/2-dy/len*wv,cy=(y0+ey)/2+dx/len*wv+sag,pts=[];
-  const qn=Math.ceil(len*f*1.5);for(let s=0;s<=qn;s++){const u=s/qn,a=(1-u)*(1-u),m=2*u*(1-u),c=u*u;pts.push([a*x0+m*cx+c*ex,a*y0+m*cy+c*ey])}
-  /* the curl: carry on from the end's heading round a shrinking circle, turning away from the body */
-  let hx=ex-cx,hy=ey-cy;const hl=Math.hypot(hx,hy)||1;hx/=hl;hy/=hl;
-  const s=dx>=0?-1:1,R0=(hold?1.6:2.6)*Math.min(1,len/16),sweep=hold?Math.PI:Math.PI*1.5,nx=-hy*s,ny=hx*s,ccx=ex+nx*R0,ccy=ey+ny*R0,ph=Math.atan2(-ny,-nx);
-  for(let i=1;i<=10;i++){const th=sweep*i/10,r=R0*(1-.55*i/10),a=ph+s*th;pts.push([ccx+Math.cos(a)*r,ccy+Math.sin(a)*r])}
-  const out=[],N=pts.length-1;let lx,ly;
-  for(let i=0;i<=N;i++){const x=Math.round(pts[i][0]),y=Math.round(pts[i][1]);if(x===lx&&y===ly)continue;lx=x;ly=y;out.push([x,y,i<N*.15?2:1,i/N])}
-  return out;
-}
 
 /* ---------- the thorn wall (game/chases.js) ----------
    A tangle of dark vines whose front edge writhes; thorns stick out of the front and off the outer strands, dark at the

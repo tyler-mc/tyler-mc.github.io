@@ -1,15 +1,17 @@
 /* Crystals art, all drawn in code (no image assets), called from render.js. The frozen cache of the OS: pale glass blue,
    white and a cold violet, brighter than the other spokes (AMB.crystals .6). Fixed meanings hold: red only for danger (the
    beam and the drifter's lens), yellow only for a pickup (the Undo item). Nothing here gives light and nothing glows: the
-   beam is a thin crisp line, the Echo a dark dithered silhouette with only its eyes lit, the receiver a ring that fills.
+   beam is a thin crisp line, his shadow a cold blue ghost of him, the receiver a ring that fills.
    Mechanics are game/crystals.js and game/echo.js (pure reads only); the Undo fields are S.undo (game/undo.js).
    The art clock is the render clock t (like the other arts); nothing here changes S. Reduced motion: no shake, no
    flicker, no scanline sweep (a static desaturation), no rotation drift beyond the drifter's own state. */
 import {T,VW,VH} from './state.js';
-import {B4,sprite,CX,SOLE,WALK_LOOKS,IDLE_TURN,IDLE_LEAN} from './mascot.js';
+import {B4,sprite,CX,SOLE,IDLE_TURN,IDLE_LEAN} from './mascot.js';
+import {ghostPose} from './gait.js';
+import {TURN} from './moveart.js';
 import {FEEL} from './player.js';
-import {shardState,rxFill,rxLatched,lockOpen,beamSeg} from './crystals.js';
-import {echoPos,echoHarmless} from './echo.js';
+import {shardState,rxFill,rxLatched,lockOpen,beamSeg,plateDown} from './crystals.js';
+import {echoPos} from './echo.js';
 
 const INK='#1A1716',RED='#FF3333',RED2='#B3121B',YEL='#FFD94A',YEL2='#F6B92B';
 const bay=(x,y)=>(B4[(y&3)*4+(x&3)]+.5)/16;
@@ -64,7 +66,14 @@ function shardPx(i,j){
   for(const [a,b,L] of QTEETH){const r=j-7;if(r>=L)continue;const w=r<1?b-a+1:r<L-1?Math.max(1,b-a-1):1,c0=Math.round((a+b)/2-(w-1)/2);if(i>=c0&&i<c0+w)return r===L-1?G.vD:i===c0?G.vL:G.v}
   return null;
 }
+/* glass standing on glass is a wall: one smooth sheer pane down its height, no teeth and no ledges (claws slip on it) */
+function panePx(i,j,up,dn){
+  if(i===0||i===T-1||(!up&&j===0)||(!dn&&j===T-1))return G.k;if(!up&&j===1)return G.w;
+  if(i===2)return G.w;if(i===3)return G.iL;if(i===T-3)return G.iD;return i>7?G.iD:G.i;
+}
 export function drawShard(ctx,S,R,tx,ty,x,y,t,reduce){
+  const up=R.g[ty-1]&&'QRY'.includes(R.g[ty-1][tx]),dn=R.g[ty+1]&&'QRY'.includes(R.g[ty+1][tx]),wall=(up||dn)&&shardState(S,R,tx,ty).st===0;
+  if(wall){for(let j=0;j<T;j++)for(let i=0;i<T;i++)px(ctx,x+i,y+j,panePx(i,j,up,dn));return}
   const s=shardState(S,R,tx,ty);
   if(s.st===3){for(let i=1;i<T-1;i+=3)px(ctx,x+i,y,G.deep);return}
   if(s.st===2){const k=s.k;
@@ -94,11 +103,16 @@ export function drawReceiver(ctx,S,R,tx,ty,x,y,t,reduce){
 /* the lock: violet glass bars; the top tile of each lock column carries the same ring as its receivers, filled as they
    are (the mean over every receiver with its id), so a ring lighting over there is seen filling here too */
 export function drawLock(ctx,S,R,tx,ty,x,y,t,reduce){
-  const id=R.lockAt&&R.lockAt[tx+','+ty];if(id!==undefined&&lockOpen(S,R,id))return;
+  const id=R.lockAt&&R.lockAt[tx+','+ty],pl=R.plates.filter(p=>p.id===id);
+  if(id!==undefined&&lockOpen(S,R,id)){   /* just opened by its plates: the bars draw up out of the way, lit */
+    const n=S.cr&&S.cr.lk?S.cr.lk[id]:99,h=T-(n>>1);if(n<24&&h>0)for(const bx of [1,5,9])px(ctx,x+bx,y,n<8?LK.hi:LK.on,2,h);return}
   for(const bx of [1,5,9]){px(ctx,x+bx,y,G.k,3,T);px(ctx,x+bx,y,G.v,2,T);px(ctx,x+bx,y,G.vL,1,T)}
   px(ctx,x,y+2,G.k,T,1);px(ctx,x,y+T-3,G.k,T,1);
   if(R.g[ty-1]&&R.g[ty-1][tx]==='D')return;
-  const rs=(R.rx||[]).filter(r=>r.id===id);const f=rs.length?rs.reduce((a,r)=>a+rxFill(S,R,r.tx,r.ty),0)/rs.length:0;
+  const rs=(R.rx||[]).filter(r=>r.id===id);let f=rs.length?rs.reduce((a,r)=>a+rxFill(S,R,r.tx,r.ty),0)/rs.length:0;
+  if(pl.length&&!rs.length){   /* worked by plates: each lights the part of the lock on its own side, the middle shows them all */
+    const xs=R.locks.filter(l=>l.id===id).map(l=>l.tx),a=Math.min(...xs),u=(tx-a+.5)/(Math.max(...xs)-a+1)*pl.length,lit=pl.slice().sort((p,q)=>p.tx-q.tx).map(p=>plateDown(S,p)?1:0);
+    f=Math.abs(u-Math.round(u))<.01&&u<pl.length?lit.reduce((p,q)=>p+q,0)/lit.length:lit[Math.floor(u)]}
   px(ctx,x+2,y+2,G.k,8,8);px(ctx,x+3,y+3,G.deep,6,6);ring(ctx,x+6,y+6,RING3,f,false,t,reduce);
 }
 
@@ -111,28 +125,8 @@ export function drawPlat(ctx,e,bx,by){
   for(let i=3;i<w-3;i+=6){px(ctx,bx+i,by+h,G.vD,2,1);px(ctx,bx+i,by+h+1,G.vD)}   /* little teeth under it */
 }
 
-/* ---------- Y prism drifter and its beam (after the light pass) ---------- */
-/* a hexagonal glass shard turning on its vertical axis (its own drift phase e.ph, never the clock), lit from the upper
-   left; the lens on its aim side is a red eye (danger). Shattered: the lens is dark and chipped. Returns the pixel map the
-   root bands wrap (render.js wrapped()), with the same key as render.js plot() */
-const key=(x,y)=>(y+64)*4096+x+64;
-const FACE=[G.vD,G.v,G.iD,G.i,G.iL,G.i],LENS={r:[3,0],l:[-4,0],d:[0,6],u:[0,-7]};
-export function drawPrism(ctx,e,bx,by,t,col){
-  const cx=Math.round(bx+e.w/2),cy=Math.round(by+e.h/2),rot=(e.ph||0)*2.2,m=new Map();let sx=0,sy=0;
-  const put=(x,y,c,ch)=>{ctx.fillStyle=col(c,x,y);ctx.fillRect(x,y,1,1);m.set(key(x,y),ch);sx+=x;sy+=y};
-  const HW=j=>{if(j<-10||j>9)return 0;const a=Math.abs(j+.5);return a<3.5?6:Math.max(1,Math.round(6-(a-3.5)*.95))};
-  for(let j=-10;j<=9;j++){const a=Math.abs(j+.5),hw=HW(j),hu=HW(j-1),hd=HW(j+1);
-    let last=-1;for(let i=-hw;i<hw;i++){const u=(i+.5)/hw,th=Math.asin(Math.max(-1,Math.min(1,u)))+rot,f=((Math.floor(th/(Math.PI/3))%6)+6)%6;
-      let c=FACE[f];if(j<-4)c=f%3===0?G.i:f%3===1?G.iL:G.w;else if(j>3)c=f%2?G.vD:G.v;
-      if(last>=0&&f!==last&&a<4.5)c=G.w;last=f;
-      const edge=i===-hw||i===hw-1||i<-hu||i>=hu||i<-hd||i>=hd;
-      put(cx+i,cy+j,edge?G.k:c,edge?'k':'b')}}
-  /* the lens: a red eye set in the face it aims through, a dark red rim (paint, not light) */
-  const L=LENS[e.aim]||LENS.r,lx=cx+L[0],ly=cy+L[1];
-  if(e.lens){for(const [a,b] of [[0,-1],[-1,0],[1,0],[0,1]])put(lx+a,ly+b,'#7A0A12','e');put(lx,ly,RED,'e')}
-  else{put(lx,ly,G.k,'k');put(lx+1,ly+1,G.crk,'k');put(lx-1,ly-1,G.crk,'k');put(lx+1,ly-1,G.deep,'k')}
-  return {m,cx:sx/m.size,cy:sy/m.size,ux:0,uy:-1};
-}
+/* ---------- the prism drifter's beam (after the light pass; the drifter itself: game/enemyart.js) ---------- */
+const key=(x,y)=>(y+64)*4096+x+64;   /* the pixel map render.js wrapped() clips the root bands to */
 /* the beam: a 1 px white core between two 1 px red sides, crisp, no glow; a pale tick runs along it from the lens (held
    still under reduced motion); where it meets a wall or a receiver, a small white-red splash */
 export function drawBeam(ctx,S,R,e,ox,oy,t,reduce,flash){
@@ -155,12 +149,11 @@ export function beamNear(S,R){
   return v;
 }
 
-/* ---------- the mascot's ghosts: the Echo and the pool's reflection ---------- */
+/* ---------- the mascot's ghosts: his shadow and the pool's reflection ---------- */
 /* a look from a logged position and the one before it: walking, in the air, or standing */
 function ghostLook(x,y,face,x0,y0){
   const flip=face<0?1:0,s={lv:'rest',ft:'stand',turn:IDLE_TURN,lean:IDLE_LEAN,flip,dir:[face<0?-1:1,0],stage:1,blink:0,face:'',mouth:0,happy:0,dx:0};
-  if(y0!==undefined&&Math.abs(y-y0)>.6){s.ft=y<y0?'tuck':'dangle';s.arms=y<y0?[150,30]:[180,0];s.dir[1]=y<y0?-1:1}
-  else if(x0!==undefined&&Math.abs(x-x0)>.3){const w=WALK_LOOKS[Math.floor(x*(face<0?-1:1)/FEEL.STRIDE)&7];s.ft=w.ft;s.arms=w.arms;s.turn=w.turn;s.lean=w.lean;s.lv=w.lv||'rest'}
+  const po=ghostPose(x,face,x0===undefined?0:x-x0,y0===undefined?0:y-y0);if(po){s.pose=po;s.arms=undefined;s.turn=TURN;s.lean=0;s.lf=y0!==undefined&&y-y0>.6?'u1':'b1'}   /* the same movement art as his own (game/gait.js) */
   return s;
 }
 /* a sprite's opaque pixels, once per canvas: [x,y,kind] with kind 0 body, 1 outline (dark), 2 eye white */
@@ -172,29 +165,20 @@ function pixels(c){
     o.push([x,y,r>250&&g>250&&b>250?2:r+g+b<150?1:0,r,g,b])}
   PIX.set(c,o);return o;
 }
-/* the Echo: his own sprite as a dark violet silhouette, dithered so the glass shows through, only its eyes lit (pale,
-   no glow). Harmless (just woken, after a rewind, wrapped): thinner. At the log seam (sj small) it flickers and tears
-   sideways a pixel for a few frames (steady and faint under reduced motion). flash: white (it got him). Returns the
-   pixel map the root bands wrap while it is a wrapped step */
-const EC={k:'#07060f',b:'#15132a',B:'#26224a',eye:'#efeaff'};
-export function drawEcho(ctx,S,R,ox,oy,t,reduce,flash){
-  const E=S.echo,q=echoPos(S);if(!q)return null;
-  const k=Math.max(0,Math.min((E.log.length/3|0)-1,Math.floor(E.i))),pv=k>0?[E.log[(k-1)*3],E.log[(k-1)*3+1]]:[];
-  const c=sprite(ghostLook(q.x,q.y,q.face,pv[0],pv[1])),P=pixels(c);
-  const harm=echoHarmless(S),seam=Number.isFinite(E.sj)&&E.sj<8;
-  if(seam&&!reduce&&(t&1)&&!flash)return null;   /* the flicker: one frame on, one off */
-  const sx=Math.round(q.x)+9-CX-ox,sy=Math.round(q.y)+23-SOLE-oy,thin=harm>0?(reduce?.45:.5):.22,tear=seam&&!reduce?((t>>1)&1?1:-1):0;
-  const m=new Map();let ax=0,ay=0;
-  for(const [x,y,kd] of P){const X=sx+x+(tear&&(y&2)?tear:0),Y=sy+y;if(X<0||Y<0||X>=VW||Y>=VH)continue;
-    if(flash){px(ctx,X,Y,'#fff');continue}
-    if(kd===2){px(ctx,X,Y,EC.eye);m.set(key(X,Y),'w');continue}
-    if(kd===0&&bay(X,Y)<thin)continue;
-    if(kd===1&&harm>0&&bay(X+1,Y)<thin*.6)continue;
-    px(ctx,X,Y,kd===1?EC.k:bay(X,Y+1)<.5?EC.b:EC.B);m.set(key(X,Y),kd===1?'k':'b');ax+=X;ay+=Y}
-  return m.size?{m,cx:ax/m.size,cy:ay/m.size,ux:0,uy:-1}:null;
+/* his shadow (game/echo.js): his own sprite in Undo's cold blue, the same ghost the rewind shows ahead of him: a dark see-through
+   body, a pale outline, his eyes. A pale row climbs it now and then once it stands (not under reduced motion). It is a helper:
+   no red, no flicker */
+const EC={a:'#20345a',b:'#2f4d80',k:'#bff2ff',eye:'#ffffff'};
+export function drawEcho(ctx,S,R,ox,oy,t,reduce){
+  const E=S.echo,q=echoPos(S);if(!q)return;
+  const k=E.i,pv=!E.rest&&k>0?[E.log[(k-1)*3],E.log[(k-1)*3+1]]:[];
+  const P=pixels(sprite(ghostLook(q.x,q.y,q.face,pv[0],pv[1]))),sx=Math.round(q.x)+9-CX-ox,sy=Math.round(q.y)+23-SOLE-oy,row=reduce||!E.rest?-99:46-((t>>1)%90);
+  for(const [x,y,kd] of P){const X=sx+x,Y=sy+y;if(X<0||Y<0||X>=VW||Y>=VH)continue;
+    if(kd===0&&bay(X,Y)<.2)continue;
+    px(ctx,X,Y,kd===2?EC.eye:kd===1?EC.k:y-20===row?LK.on:bay(X,Y+1)<.55?EC.a:EC.b)}
 }
-/* the reflection's memory of him: his recent positions, one per live step, in the renderer (never in S). LAG: the
-   Echo's own default lag, so the pool foreshadows it */
+/* the reflection's memory of him: his recent positions, one per live step, in the renderer (never in S). LAG:
+   how late it shows him, a first hint of a self that does what he did */
 export const LAG=120;
 export const newTrail=()=>({room:null,t:NaN,q:[]});
 export function stepTrail(tr,S){
@@ -219,7 +203,7 @@ export function drawReflection(ctx,S,R,tr,ox,oy,t,reduce){
       ctx.fillStyle=kd===2?'#c9dcff':kd===1?'#0d1c36':`rgb(${(r*.45+40)|0},${(g*.45+70)|0},${(bb*.45+120)|0})`;ctx.fillRect(X+rx,Y,1,1)}}
 }
 
-/* ---------- Undo: the rewind look and the meter ring ---------- */
+/* ---------- Undo: the rewind look and the dial ---------- */
 const U0={on:0,m:1,flash:0,ago:999,demo:0};
 export const undoOf=S=>S.undo?{...U0,...S.undo}:U0;
 /* the whole view, after the world and him: colours drain toward a cold grey; while it runs, scanlines scroll upward
@@ -237,18 +221,20 @@ export function rewindLook(ctx,S,t,reduce){
       d[j]=r;d[j+1]=g;d[j+2]=b}}
   ctx.putImageData(img,0,0);
 }
-/* a ring of 20 pixels round him: lit pixels are the meter (counter-clockwise from the top, like the arrow), drained ones
-   are dark. Shown while he rewinds, while it refills, and a moment after; an empty press flashes it. Only once he owns Undo */
-const MR=[...Array(20)].map((_,i)=>{const a=-i/20*Math.PI*2;return [Math.round(Math.sin(a)*17)-1,Math.round(-Math.cos(a)*17)-1]});
+/* the dial: 32 ticks round him, wide enough to clear his hands and leaf. Lit ticks are how much of this visit is left to undo, going out counter-clockwise from the top; while
+   he rewinds a hand sweeps back round it and every fourth tick is longer. Shown while he rewinds, a moment after, and as he glitches out (it can be undone); a press with nothing to undo flashes it.
+   While it runs game/abilities.js draws him again over it. Only once he owns Undo */
+const MR=[...Array(32)].map((_,i)=>{const a=-i/32*Math.PI*2,r=i%4?23:24;return [Math.round(Math.sin(a)*r),Math.round(-Math.cos(a)*r),Math.round(Math.sin(a)*(r-2)),Math.round(-Math.cos(a)*(r-2)),i%4]});
 export function undoRing(ctx,S,ox,oy,t,reduce){
-  if(!S.items||!S.items.undo||S.p.dead||S.p.hide||S.mode!=='play')return;
-  const u=undoOf(S),full=u.m>=.999,show=u.on||!full||u.flash>0||u.ago<40||u.demo>0;if(!show)return;
-  const fade=!u.on&&full&&u.flash<=0&&!u.demo?Math.max(0,(u.ago-20)/20):0;
-  const cx=Math.round(S.p.x+9)-ox,cy=Math.round(S.p.y+11)-oy,n=Math.round(u.m*MR.length),fl=u.flash>0&&(reduce||((u.flash>>2)&1));
-  MR.forEach(([x,y],i)=>{const X=cx+x,Y=cy+y;if(fade&&bay(X,Y)<fade)return;
-    px(ctx,X-1,Y-1,G.k,4,4);
-    if(fl){px(ctx,X,Y,'#ffffff',2,2);return}
-    const on=i<n;px(ctx,X,Y,on?(u.on&&i===n-1&&!reduce?LK.hi:LK.on):'#3a4270',2,2)});
+  if(!S.items||!S.items.undo||S.p.hide||S.mode!=='play')return;
+  const u=undoOf(S),full=u.m>=.999,dead=S.p.dead>0,show=u.on||dead||u.flash>0||u.ago<40||u.demo>0;if(!show)return;
+  const fade=!u.on&&!dead&&full&&u.flash<=0&&!u.demo?Math.max(0,(u.ago-20)/20):0,dimr=u.on||u.flash>0?0:.35;   /* refilling: half there, out of his way */
+  const cx=Math.round(S.p.x+9)-ox,cy=Math.round(S.p.y+7)-oy,n=Math.round(u.m*MR.length),fl=u.flash>0&&(reduce||((u.flash>>2)&1));
+  MR.forEach(([x,y,x2,y2,q],i)=>{const X=cx+x,Y=cy+y,on=i<n;if((fade&&bay(X,Y)<fade)||(dimr&&!on&&(i&1)))return;
+    const c=fl?'#ffffff':on?(u.on&&i===n-1?LK.hi:LK.on):'#3a4270';
+    px(ctx,X,Y+1,G.k);px(ctx,X,Y,c);
+    if(!q){px(ctx,cx+x2,cy+y2+1,G.k);px(ctx,Math.round((X+cx+x2)/2),Math.round((Y+cy+y2)/2),c);px(ctx,cx+x2,cy+y2,c)}});
+  if(u.on&&!reduce){const a=-t*.42;for(let r=18;r<23;r++){const X=cx+Math.round(Math.sin(a)*r),Y=cy-Math.round(Math.cos(a)*r);px(ctx,X,Y,r>20?'#ffffff':LK.on)}}
 }
 
 /* ---------- the sweep's void (CHASES.crystals, game/sweep.js): above S.chase.y the world is gone ---------- */
@@ -275,7 +261,7 @@ const outline=rows=>{const h=rows.length+2,w=rows[0].length+2,g=[...Array(h)].ma
   for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(g[j][i]==='.'&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>g[j+b]&&g[j+b][i+a]==='Y'))g[j][i]='k';
   for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(g[j][i]==='Y'&&(j+1>=h||g[j+1][i]!=='Y'))g[j][i]='y';
   return g.map(r=>r.join(''))};
-const UNDO_IT=outline(ARROW9),UP={k:INK,Y:YEL,y:YEL2};
+export const UNDO_IT=outline(ARROW9),UP={k:INK,Y:YEL,y:YEL2};
 function blit(ctx,rows,x,y,pal){for(let j=0;j<rows.length;j++)for(let i=0;i<rows[j].length;i++){const c=rows[j][i];if(c!=='.')px(ctx,x+i,y+j,pal[c])}}
 export function undoItem(ctx,x,y,t){const b=Math.round(Math.sin(t*.06)*1.5);blit(ctx,UNDO_IT,x,y+b,UP);if((t>>3)%5===0)px(ctx,x+1+((t>>3)%3)*4,y-2+b,'#fff')}
 export const undoHud=(ctx,x,y)=>blit(ctx,UNDO_IT,x,y,UP);
@@ -284,11 +270,6 @@ export const UNDO_ICON=['....#.........','...###........','..#######.....','.###
 export const UNDO_PATH=UNDO_ICON.map((r,y)=>{let o='';for(let x=0;x<r.length;){if(r[x]!=='#'){x++;continue}let e=x;while(r[e]==='#')e++;o+=`M${x} ${y}h${e-x}v1h-${e-x}z`;x=e}return o}).join('');
 
 /* ---------- editor-only and hush details ---------- */
-/* Z (the Echo's start) is invisible in play; the room editor (S.edit) shows it as a faint standing silhouette */
-export function echoMarker(ctx,R,ox,oy){
-  if(!R.echo)return;const c=sprite(ghostLook(0,0,1)),P=pixels(c),sx=R.echo.tx*T+6-CX-ox,sy=(R.echo.ty+1)*T-1-SOLE-oy;
-  for(const [x,y,kd] of P){const X=sx+x,Y=sy+y;if(X<0||Y<0||X>=VW||Y>=VH)continue;if(kd===0&&bay(X,Y)<.5)continue;px(ctx,X,Y,kd===2?EC.eye:kd===1?EC.k:EC.B)}
-}
 /* K9's hush before the core: the first pixels of the world are already missing in the room's corners (R.erase, 0..1: how
    far in they reach). Room-anchored dithered black, a few pale specks at its ragged edge; still under reduced motion */
 export function voidCorners(ctx,R,ox,oy,t,reduce){

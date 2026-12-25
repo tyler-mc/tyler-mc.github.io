@@ -43,7 +43,6 @@ export function drawFeed(ctx,S,ox,oy,t,reduce){
     if(e.lf){const sh=Math.min(4,1+((e.lf.t/6)|0)),xs=e.lf.t<FEED_GROW/3?0:e.lf.t<FEED_GROW*2/3?1:2,a=XL[e.lf.k][xs];
       ctx.fillStyle=PAL.n;ctx.fillRect(cx,top-sh+1,1,sh+1);ctx.fillStyle=PAL.s;ctx.fillRect(cx,top-sh+1,1,1);
       if(e.lf.t>=4)blit(ctx,a.rows,cx+a.dx,top-sh+1+a.dy,'#fff')}
-    if(e.fz>0){for(let i=0;i<3;i++){const a=(t*.12+i*2.1),sx=cx+Math.round(Math.cos(a)*6),sy=top-6+Math.round(Math.sin(a)*2);ctx.fillStyle=PAL.Y;ctx.fillRect(sx,sy,1,1);ctx.fillRect(sx-1,sy,3,1);ctx.fillRect(sx,sy-1,1,3)}}   /* a held fish: stars circle its head */
     if(e.fd&&e.fd.st==='alert'){const b=reduce?0:Math.abs(Math.sin(e.fd.t*.35))*2|0;blit(ctx,EXCL,cx-1,top-11-b,'#fff')}
   }
   /* hearts rise and thin out */

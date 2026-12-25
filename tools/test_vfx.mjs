@@ -34,7 +34,7 @@ const hashOf=r=>{const f=r.vfx.frames;let h=2166136261;for(const a of [f.back,f.
 const nz=a=>{let n=0;for(let i=0;i<a.length;i++)if(a[i])n++;return n};
 const moss=(x,y)=>({k:'moss',x,y,w:15,h:12,wrap:0,grace:0});
 
-/* a fixed script through four rooms: stuns, the root pickup, a torch and checkpoint, a lift, the four placings, the door */
+/* a fixed script through four rooms: stuns, an item (which starts nothing here), a torch and checkpoint, a lift, the four placings, the door */
 function script(r,log=null){
   const out=[],S=r.S;go(r,'r1');S.ens=[moss(200,180),moss(320,180)];
   for(let i=0;i<420;i++){
@@ -75,7 +75,7 @@ test('triggers fire once each, from state turning on, deduped, nothing invented'
   const at=i=>log[i].split(':')[1].split(',').filter(Boolean),born=(i,n)=>at(i).filter(x=>x===n).length-(i?at(i-1).filter(x=>x===n).length:0);
   assert.deepEqual(at(0).sort(),['fireflies','leaves'],'r1: Roots ambient on entry, no one-shot from the baseline');
   assert.equal(born(6,'stun'),1);assert.equal(born(40,'stun'),2,'re-stun and fresh stun');
-  assert.equal(born(60,'root'),1,'root -> power-up');
+  assert.deepEqual(at(60),at(59),'an item starts no one-shot: its moment is game/getart.js');
   assert.equal(born(90,'torch'),1,"'light' and 'cp' on one torch: one sparkle");
   assert.ok(!at(150).some(n=>!['fireflies','leaves'].includes(n)),'room change clears the one-shots');
   assert.equal(born(170,'piece'),1,'lift -> sparkle at r5\'s pedestal');
@@ -122,7 +122,7 @@ test('(d) frozen steps do not advance (frozen flag, and S.hit when frozen is lef
 
 /* every use: it draws something, finishes and is removed (ambient once stopped) */
 const ONE=Object.keys(USE).filter(n=>!USE[n].ambient),AMB=Object.keys(USE).filter(n=>USE[n].ambient);
-const place=(r,n)=>{const p=r.S.p,o=n==='root'||n==='dash'||n==='blink'?{actor:true}:{};return r.vfx.spawn(n,p.x+p.w/2,n==='stun'||n==='piece'||n==='torch'||n==='item'?p.y:p.y+p.h,o)};
+const place=(r,n)=>{const p=r.S.p,o=n==='dash'||n==='blink'?{actor:true}:{};return r.vfx.spawn(n,p.x+p.w/2,n==='stun'||n==='piece'||n==='torch'?p.y:p.y+p.h,o)};
 test('(e) every effect draws, finishes (done) and is removed; live()===0 afterwards',()=>{
   const bad=[];
   for(const n of [...ONE,...AMB]){
@@ -183,7 +183,7 @@ test('mk path: frames are views over ImageData; layers go through their own canv
   const C=fakeCanvas(),r=rig('hub',{mk:C.mk});tick(r);
   assert.equal(r.vfx.frames.back.buffer,C.imgs[1].data.buffer);
   r.vfx.drawBack(C.ctx,0,0);assert.equal(C.calls.draw,0,'nothing live, nothing drawn');
-  r.vfx.spawn('torch',144,120);tick(r);r.vfx.drawLit(C.ctx,0,0);r.vfx.drawBack(C.ctx,0,0);r.vfx.drawFront(C.ctx,0,0);
+  r.vfx.spawn('stun',144,120);r.vfx.spawn('torch',144,120);tick(r);r.vfx.drawLit(C.ctx,0,0);r.vfx.drawBack(C.ctx,0,0);r.vfx.drawFront(C.ctx,0,0);
   assert.equal(C.calls.draw,2,'back and front, no lit (nothing is lit by default)');assert.equal(C.calls.scenePut,0);
 });
 

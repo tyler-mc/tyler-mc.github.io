@@ -19,6 +19,9 @@ import {ANIM_GROUND} from './anim_ground.js';
 import {ANIM_SURF} from './anim_surf.js';
 import {ANIM_ROOT} from './anim_root.js';
 import {ANIM_LEAN} from './anim_lean.js';
+import {ANIM_DASH} from './anim_dash.js';
+import {ANIM_CLAWS} from './anim_claws.js';
+import {LEAF_STREAM} from './anim_stream.js';
 import {ANIM_FX} from './anim_fx.js';
 export const INK='#1A1716';
 export const W=40;   /* the cell: 40x64, centre column CX, soles on row SOLE (one export per line: the classic build reads one name per line) */
@@ -33,7 +36,8 @@ export const MB={B:'#F1E9D2',b:'#C9BFA5',Y:'#F6B92B',k:INK,r:'#FF3333',p:'#FF9A9
 /* authored whole-sprite frames: s.pose='name:index' ('trash:2'), s.flip mirrors it. A frame is {x0,y0,v:[rows],feet:[[x,y,rows],..],fcx,cy,tip,ctr} (absolute cell coordinates);
    baked:true means the face, sprout and hat are already drawn into the rows and compose adds nothing on top; over:{x0,y0,rows} is drawn on top of the body rows (any palette
    char); cellH makes a taller cell; hideCheek hides one cheek pair. See lintPoseFrames in tools/lint_mascot_body.mjs. */
-const ANIMS={trash:ANIM_TRASH,dance:ANIM_DANCE,mac:ANIM_MAC,walk:ANIM_WALK,ground:ANIM_GROUND,surf:ANIM_SURF,root:ANIM_ROOT,lean:ANIM_LEAN};
+export const ANIMS={trash:ANIM_TRASH,dance:ANIM_DANCE,mac:ANIM_MAC,walk:ANIM_WALK,ground:ANIM_GROUND,surf:ANIM_SURF,root:ANIM_ROOT,lean:ANIM_LEAN,dash:ANIM_DASH,claws:ANIM_CLAWS};
+export const SWAY={};   /* other shapes of the leaf by name (look.lf): empty here, the game fills it (game/moveart.js); each is [stage 0, stage 1] of {stem,ox,oy,rows} */
 function poseFrame(p){const [n,i]=String(p).split(':'),A=ANIMS[n];return A&&A.frames&&A.frames[i|0]||null}
 const flipRow=r=>[...r].reverse().join('');
 const ARM_KEYS=Object.keys(ARMS).map(Number);
@@ -72,14 +76,15 @@ export function compose(s){
   /* sprout and hat: the leaf grows with the seeds planted (stage 0 is a small bud leaf: he always has one); a hat sits OVER the head tip and the stem and leaf poke out above it */
   if(tip&&!(PF&&PF.baked)){
     const ll=Math.max(-3,Math.min(3,fl?-(s.ll|0):(s.ll|0))),st=Math.min(4,(s.stage|0)+((s.sp|0)>0?1:0)),   /* ll: the leaf's lag in px (the game's sprout trailing his speed): the leaf slides sideways on the stem top */
-      hat=s.hat&&HATS[s.hat],lift=hat?hat.lift|0:0,LS=LEAF.stages[st];
-    for(const [sx,sy] of LEAF.stem)if(g[tip[1]+sy])g[tip[1]+sy][tip[0]+sx]='n';
+      hat=s.hat&&HATS[s.hat],lift=hat?hat.lift|0:0,SW=s.lf&&!hat&&SWAY[s.lf]?SWAY[s.lf][Math.min(1,st)]:null,LS=SW||LEAF.stages[st],stem=SW?SW.stem:LEAF.stem;
+    const SL=s.ls&&LEAF_STREAM[(s.ls|0)-1],la=PF&&PF.leafAt||tip;   /* s.ls 1..3: the sprout blown back by the wind (mascot/anim_stream.js) instead of the upright stem and leaf */
+    if(!SL)for(const [sx,sy] of stem)if(g[tip[1]+sy])g[tip[1]+sy][tip[0]+sx]='n';
     if(hat)stamp(g,hat.rows,tip[0]-hat.ax,tip[1]-hat.ay);
-    const top=LEAF.stem.reduce((m,p)=>p[1]<m[1]?p:m,LEAF.stem[0]);
-    for(let i=1;i<=lift;i++){const y=tip[1]+top[1]-i;if(g[y])g[y][tip[0]+top[0]]='n'}
-    const XS=s.xl&&XLEAF[s.xl]&&XLEAF[s.xl][Math.max(0,Math.min(2,s.xs|0))],xs=()=>stamp(g,XS.rows,tip[0]+3+XS.dx,tip[1]-3-lift+XS.dy);   /* the game's extra leaf (under the main one) or flower (over it): mascot/xleaf.js */
+    const top=stem.reduce((m,p)=>p[1]<m[1]?p:m,stem[0]);
+    if(!SL)for(let i=1;i<=lift;i++){const y=tip[1]+top[1]-i;if(g[y])g[y][tip[0]+top[0]]='n'}
+    const XS=s.xl&&XLEAF[s.xl]&&XLEAF[s.xl][Math.max(0,Math.min(2,s.xs|0))],at=SL?la:[tip[0]+top[0],tip[1]+top[1]],xs=()=>stamp(g,XS.rows,at[0]+XS.dx,at[1]-lift+XS.dy);   /* the game's extra leaf (under the main one) or flower (over it): mascot/xleaf.js */
     if(XS&&s.xl==='leaf')xs();
-    if(LS)stamp(g,LS.rows,tip[0]+LS.ox+ll,tip[1]+LS.oy-lift);
+    if(SL)stamp(g,SL.rows,la[0]+SL.ox,la[1]+SL.oy-(la===tip?lift:0));else if(LS)stamp(g,LS.rows,tip[0]+LS.ox+(SW?0:ll),tip[1]+LS.oy-lift);
     if(XS&&s.xl==='flower')xs()}
   if(PF&&PF.over)stamp(g,PF.over.rows,PF.over.x0,PF.over.y0);
   if(fl)for(let y=0;y<Hh;y++)g[y].reverse();

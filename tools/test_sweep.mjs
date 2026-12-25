@@ -187,7 +187,7 @@ console.log('12. progress and nearness');
 
 console.log('13. the real CHASES.crystals');
 { const K=CHASES.crystals;
-  if(K){ok(K.kind==='sweep'&&K.from===-202*T&&Number.isFinite(K.rate)&&K.rate>0&&K.gap>SWEEP.above&&Number.isFinite(SW.endY(K)),`kind sweep, from ${K.from} (K10's top), rate ${K.rate}, gap ${K.gap}, end ${SW.endY(K)}`);
+  if(K){ok(K.kind==='sweep'&&K.from===-190*T&&Number.isFinite(K.rate)&&K.rate>0&&K.gap>SWEEP.above&&Number.isFinite(SW.endY(K)),`kind sweep, from ${K.from} (just over the fragment's ceiling), rate ${K.rate}, gap ${K.gap}, end ${SW.endY(K)}`);
     ok(SW.endY(K)===(ROOMS.hub.at[1]+16)*T,'its safe line is the hub floor');}
   else note('CHASES.crystals not registered yet (A2)');
 }

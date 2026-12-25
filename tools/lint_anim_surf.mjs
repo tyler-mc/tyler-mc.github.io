@@ -1,10 +1,10 @@
 /* Lint for mascot/anim_surf.js: the Wake Up game's SURF frames (the redesigned mascot standing on the yellow board) and the SURF_FOAM particle sprites.
    Run: node tools/lint_anim_surf.mjs (tools/test_mascot.mjs also calls lint()). Checks, on top of lintPoseFrames (minFrames 11, turnsMax 6: closed 1 px body
    outline, no orphan p/R, highlight top left and shade bottom right, face margin for the plain AND the mirrored face, canvas bounds, shoe format):
-   - the 11 frames in the documented order, each with its name; none baked; each carries tip, ctr and its recommended arms [left,right];
+   - the 13 frames in the documented order, each with its name; none baked; each carries tip, ctr and its recommended arms [left,right];
    - the head: the body's top row is exactly the 4 px cap at tip (the stem, leaf and hats attach there); each hat's brim stays above the eye margin
      (brim row < cy-7) and half or more of its brim columns rest on the head;
-   - every frame has an over layer containing board pixels (o Y B) and a board field {x0,y0,rows} (the board alone): board chars k o Y B only, every board
+   - every frame has an over layer containing board pixels (o Y B) and a board field {x0,y0,rows} (the board alone): board chars k o Y B and the stripes T n only, every board
      pixel shows in over as itself or under foam (w B b T), except on the off-board frames (launch, sink1, sink2) where it may pass behind the body or a shoe;
      the board is at most 34 px wide (column span) and at least 26 px long (its longest pixel-to-pixel distance, so a pitched or sinking board counts
      along its length; sink2 shows only the nose: 8+);
@@ -27,7 +27,7 @@ import {compose,MB,W,H} from '../mascot/atlas.js';
 import {ARMS} from '../mascot/arms.js';
 import {LEAF} from '../mascot/leaf.js';
 import {HATS} from '../mascot/hats.js';
-export const NAMES=['ride','rideFast','brake','noseUp','noseDown','wobble1','wobble2','mount','launch','sink1','sink2'];
+export const NAMES=['ride','rideFast','brake','noseUp','noseDown','wobble1','wobble2','mount','launch','sink1','sink2','ride2','fast2'];
 const OFFBOARD=new Set(['launch','sink1','sink2']);
 export const FOAM_SPEC={spray:[4,8,8],wake:[4,12,6],drops:[3,8,6],splash:[4,12,8],crest:[3,8,4],cloud:[4,[12,18],[8,12]]};
 const cells=(rows,x0,y0,keep=c=>c!=='.')=>{const s=new Map();rows.forEach((r,j)=>{for(let i=0;i<r.length;i++)if(keep(r[i]))s.set((y0+j)*64+x0+i,r[i])});return s};
@@ -76,8 +76,8 @@ export function lint(){
     if(![...bp.values()].some(c=>'oY'.includes(c)))E('the board has no yellow (o Y) pixels');
     const shoeAt=new Set();for(const [fx,fy,fr] of f.feet||[])for(const k of cells(fr,fx,fy).keys())shoeAt.add(k);
     for(const [k,c] of bp){const x=k%64,y=Math.floor(k/64);
-      if(!'koYB'.includes(c)){E(`board pixel ${x},${y} is '${c}', want k o Y B`);break}
-      const o=ov.get(k)||'.';if(o!==c&&!'wBbT'.includes(o)&&!(OFFBOARD.has(f.name)&&(solid(x,y)||shoeAt.has(k)))){E(`board pixel ${x},${y} ('${c}') is not in over (has '${o}')`);break}}
+      if(!'koYBTn'.includes(c)){E(`board pixel ${x},${y} is '${c}', want k o Y B T n`);break}
+      const o=ov.get(k)||'.';if(o!==c&&!'wBbT'.includes(o)&&!(OFFBOARD.has(f.name)&&o==='.')&&!(OFFBOARD.has(f.name)&&(solid(x,y)||shoeAt.has(k)))){E(`board pixel ${x},${y} ('${c}') is not in over (has '${o}')`);break}}
     {const P=[...bp.keys()].map(k=>[k%64,Math.floor(k/64)]);let len=0;for(const a of P)for(const b of P)len=Math.max(len,Math.hypot(a[0]-b[0],a[1]-b[1]));len=Math.round(len)+1;
       const xs=P.map(p=>p[0]),span=Math.max(...xs)-Math.min(...xs)+1,lo=f.name==='sink2'?8:26;
       if(len<lo)E(`the board is ${len} px long (want ${lo}+${f.name==='sink2'?': only its nose shows':''})`);if(span>34)E(`the board is ${span} px wide (max 34)`)}

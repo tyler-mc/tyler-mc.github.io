@@ -13,13 +13,13 @@ import {newLiquid,stepLiquid,isLiq,inTide} from './liquid.js';
 import {stepVines,isDrilled} from './claws.js';   /* Molten: vines grow and wither; drilled cracked walls (game/claws.js) */
 import {floodTouch} from './fish.js';
 import {cinderTouch} from './cinders.js';   /* Molten: embers, slag beetles, geyser columns */
-import {crySolid,cryBoxes,crystalTouch} from './crystals.js';   /* Crystals: shard steps, locks, receivers, platforms, drifters */
-import {echoHolds} from './echo.js';   /* Crystals: the Echo */
+import {crySolid,cryBoxes,crystalTouch,gateV,stepPlates,forgetBrief} from './crystals.js';   /* Crystals: shard steps, locks, receivers, platforms, drifters */
+import {stepEcho,echoOff} from './echo.js';   /* Crystals: his shadow, after a rewind */
 import {beamNear} from './crystalart.js';
 import {gone} from './sweep.js';   /* Crystals: the delete sweep's front (kind 'sweep', game/chases.js) */   /* Crystals: how near a live beam is, for its hum */
 import {DBUF,BDEMO,boardDemo} from './board.js';
 import {stepFeed,addDrop} from './feed.js';   /* feeding: plants dropped in from the OS desktop */
-import {undoStep,undoRecord,undoClear,undoFill,undoDemo,undoDemoEnd} from './undo.js';   /* Crystals: Undo, the ring buffer and its meter */
+import {undoStep,undoRecord,undoClear,undoKeep,undoDeath,undoDemo,undoDemoEnd} from './undo.js';   /* Crystals: Undo and its history */
 export {T,VW,VH};
 
 const STEP=1000/60,clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -46,7 +46,7 @@ export function solid(S,R,tx,ty){
   if(out&&R.id==='hub'&&!S.lit)return true;
   if(S.chase&&gone(S,R,ty))return false;   /* Crystals: above the delete sweep's front the world is gone (game/sweep.js) */
   const c=tile(R,tx,ty);
-  return c===null||c==='#'||(c==='='&&sealed(S,R,tx,ty))||(c==='G'&&(out||S.gate<.5))||(c==='X'&&(out||!isDrilled(S,tx,ty)))||((c==='Q'||c==='D'||c==='R')&&crySolid(S,R,tx,ty,c,out));   /* X: cracked rock, till drilled; Q D R: game/crystals.js */
+  return c===null||c==='#'||(c==='='&&sealed(S,R,tx,ty))||(c==='G'&&(out||gateV(S,R,tx,ty)<.5))||(c==='X'&&(out||!isDrilled(S,tx,ty)))||((c==='Q'||c==='D'||c==='R')&&crySolid(S,R,tx,ty,c,out));   /* X: cracked rock, till drilled; Q D R: game/crystals.js */
 }
 function hits(S,R,b,boxes){
   const o=[],x0=Math.floor(b.x/T),x1=Math.ceil((b.x+b.w)/T)-1,y0=Math.floor(b.y/T),y1=Math.ceil((b.y+b.h)/T)-1;
@@ -66,7 +66,7 @@ export function move(S,R,b,dx,dy,boxes=[],corner=0){
       for(let k=1;k<=corner&&r.hy;k++)for(const s of [dx<=0?-k:0,dx>=0?k:0])if(s&&r.hy&&!hits(S,R,{x:b.x+s,y:b.y-1,w:b.w,h:b.h},boxes).length){b.x+=s;b.y--;r.hy=0}}}}
   return r;
 }
-const solids=S=>[...S.ens.map((e,i)=>e.wrap>0&&!e.pass?{x:e.x,y:e.y,w:e.w,h:e.h,i}:null).filter(Boolean),...cryBoxes(S)];   /* + Crystals platforms and a wrapped Echo (no i: crystals.js carries him) */
+const solids=S=>[...S.ens.map((e,i)=>e.wrap>0&&!e.pass?{x:e.x,y:e.y,w:e.w,h:e.h,i}:null).filter(Boolean),...cryBoxes(S)];   /* + Crystals platforms (no i: crystals.js carries him) */
 
 /* ---------- rooms, checkpoints, respawn ---------- */
 /* where to stand for a torch: centred on it, dropped to the floor, nudged out of walls */
@@ -80,7 +80,7 @@ export function enterRoom(S,id,pos){
   const R=ROOMS[id],p=S.p;
   S.room=id;S.ens=spawnEnemies(R);S.liq=newLiquid(R,R.flows);S.gate=S.latch&&S.latch[id]?1:0;S.plate=0;S.roots=[];S.flash=-1;S.sit=0;S.still=0;
   S.vines=[];S.drilled=[];S.drillNow=[];S.crack=null;p.cl=0;p.cv=0;   /* Molten: vines and drilled walls are this visit's */
-  S.cr={};S.echo={on:0,log:[],i:0};undoClear(S);if(S.feed){S.feed.drops=[];S.feed.shed=[];S.feed.spit=[];S.feed.pop=[]}   /* Crystals: room-local state, the Echo asleep, no rewind across a seam (game/undo.js) */
+  forgetBrief(S,R);S.cr={};echoOff(S);undoClear(S);if(S.feed){S.feed.drops=[];S.feed.shed=[];S.feed.spit=[];S.feed.pop=[]}   /* Crystals: room-local state, no shadow, a new history (game/undo.js) */
   if(pos){p.x=pos.x;p.y=pos.y;p.vx=0;p.vy=0}
   p.on=-1;camera(S,R,1);
 }
@@ -99,11 +99,11 @@ function respawn(S,ev){
   if(S.quick>=TRAP.times){S.quick=0;S.cp=hubTorch();S.chase=null;ev.push('cp')}
   const cp=S.cp=validCp(S.cp),R=ROOMS[cp.room],p=S.p;S.rezAt=S.t;
   resetChase(S);   /* a running chase restarts a fair gap behind this torch (game/chases.js); before spot(), or a sweep front still above the torch deletes the rows it is looking for */
-  enterRoom(S,cp.room,spot(S,R,cp.tx,cp.ty));
+  undoKeep(S,()=>enterRoom(S,cp.room,spot(S,R,cp.tx,cp.ty)));   /* the death can still be undone from the torch */
   p.dead=0;p.rez=12;p.inv=45;p.ground=0;p.coy=0;p.buf=0;p.carry=0;p.demo=0;p.jq=0;p.dt=0;p.surf=0;p.bo=0;p.mo=0;p.db=0;p.bd=0;p.sj=0;p.burn=0;p.cl=0;p.cv=0;p.vc=0;p.wj=0;ev.push('rez');   /* no dash, surf, burn, cling or board demo carries over */
 }
 function die(S,ev,src){const p=S.p;if(p.dead||p.inv)return;p.dead=18;S.quick=S.rezAt&&S.t-S.rezAt<TRAP.soon?S.quick+1:0;S.say=null;if(S.feed){S.feed.head=null;S.feed.eat=null}   /* a death takes the leaf or flower he grew (game/feed.js) */p.gl=18;p.vx=0;p.vy=0;S.flash=src;ev.push('die');
-  undoClear(S);undoDemoEnd(S);S.echo={on:0,log:[],i:0}}   /* no rewind across a death; the Echo sleeps */
+  undoDeath(S);undoDemoEnd(S)}   /* marked in the history: Undo works while he glitches out and from the torch */
 /* the camera follows him; sitting on a perch it drifts slowly (4% a frame) toward the perch's look, PERCH.drift frames in.
    Vertically it aims at c.gy, his ground height, not at him (C1, C2). c.gt counts frames on the ground. */
 function camera(S,R,snap){
@@ -176,24 +176,13 @@ function touch(S,R,ev){
     const key=R.id+':'+t.tx+','+t.ty;
     if(R.id==='hub'&&!S.lit){S.lit=1;S.litT=0;S.mode='play';ev.push('torch')}
     if(!S.torches[key]){S.torches[key]=1;ev.push('light')}
-    undoFill(S);   /* a torch fills the Undo meter at once */
     if(!S.cp||S.cp.room!==R.id||S.cp.tx!==t.tx||S.cp.ty!==t.ty){S.cp={room:R.id,tx:t.tx,ty:t.ty};ev.push('cp')}
   }
-  for(const it of R.items)if(!S.items[it.id]&&ov(p,trect(it.tx,it.ty))&&!(it.id==='forged'&&!S.items.board)){S.items[it.id]=1;if(it.id==='root'){p.root=1;p.demo=1}else if(it.id==='undo'){undoFill(S);S.undo.demo=1;S.undo.dp=0;p.dt=p.mo=p.vx=0;S.vines=[]}else{p.dc=1;if(it.id==='board'||it.id==='forged')p.bd=1}ev.push('item')}   /* each shows its move (demo(), board.js boardDemo, undo.js undoDemo); the forged board waits for the board */
+  for(const it of R.items)if(!S.items[it.id]&&ov(p,trect(it.tx,it.ty))&&!(it.id==='forged'&&!S.items.board)){S.items[it.id]=1;if(it.id==='root'){p.root=1;p.demo=1}else if(it.id==='undo'){S.undo.demo=1;S.undo.dp=S.undo.dk=0;p.dt=p.mo=p.vx=0;S.vines=[]}else{p.dc=1;if(it.id==='board'||it.id==='forged')p.bd=1}ev.push('item')}   /* each shows its move (demo(), board.js boardDemo, undo.js undoDemo); the forged board waits for the board */
   /* a fragment on its pedestal (it rests above the tile): walking into it lifts it, and its biome's chase wakes */
   for(const f of R.pedestals){const k=PIECES.indexOf(f.piece);if(k<0||S.pieces[k]||!ov(p,pedRect(f)))continue;
     S.pieces[k]=1;S.cam.sh=3;ev.push('piece');if(CHASES[f.piece]&&!(S.chase&&S.chase.on))startChase(S,f.piece,ev)}
-  if(R.plates.length){
-    const held=R.plates.some(({tx,ty})=>{const r={x:tx*T+1,y:ty*T+8,w:T-2,h:4};return ov(p,r)||S.ens.some(e=>e.wrap>0&&e.tz!==2&&ov(e,r))||echoHolds(S,r)});   /* not a teasing crab's shell (fish.js) */
-    if(held&&!S.plate)ev.push('plate');
-    S.plate=held?1:0;
-    /* a gate he has walked through latches open for good (saved), so the far side can never trap him */
-    const L=S.latch||(S.latch={}),g0=S.gate,cx=p.x+PW/2;
-    if(held||L[R.id])S.gate=Math.min(1,S.gate+.1);
-    else if(!R.gates.some(g=>ov(p,trect(g.tx,g.ty))))S.gate=Math.max(0,S.gate-.1);
-    if((g0<.5)!==(S.gate<.5))ev.push(S.gate<.5?'gateShut':'gateOpen');
-    if(S.gate>=.5&&!L[R.id]&&R.gates.some(g=>cx>=g.tx*T&&cx<g.tx*T+T&&ov(p,trect(g.tx,g.ty)))){L[R.id]=1;ev.push('latch')}
-  }
+  if(R.plates.length)stepPlates(S,R,ev);   /* plates, their gates and locks (game/crystals.js) */
   if(p.inv||(S.undo&&S.undo.demo))return;   /* no touch hurts him while the Undo item shows its move: he has no control */
   const hb=ins(p,3);
   S.ens.forEach((e,i)=>{if(!e.soft&&!e.wrap&&!e.grace&&!e.lf&&ov(hb,ins(e,1)))die(S,ev,i)});   /* Flood's soft ones: floodTouch */
@@ -262,11 +251,11 @@ export function step(S,inp,ev=[]){
   if(S.match<1)S.match=Math.min(1,S.match+1/30);
   if(S.lit&&S.litT<60)S.litT++;
   if(p.gl>0)p.gl--;
-  if(p.dead){if(--p.dead===0)respawn(S,ev);camera(S,ROOMS[S.room]);return ev}
-  /* Undo (game/undo.js): the pickup demo holds the key; a rewind frame restores the room-local subset from the buffer and
+  if(p.dead){const r0=S.room;if(!undoStep(S,inp,ev)&&--p.dead===0)respawn(S,ev);camera(S,ROOMS[S.room],r0!==S.room);return ev}   /* he can be undone while he glitches out */
+  /* Undo (game/undo.js): the pickup demo holds the key; a rewind frame restores the room-local subset from the history and
      runs only the anchored things (the chase does not wait, the camera follows), so nothing else steps or records */
   if(S.mode==='play'&&S.undo&&S.undo.demo)inp=undoDemo(S);
-  if(undoStep(S,inp,ev)){if(S.sit)ev.push('stand');S.sit=0;S.still=0;if(stepChase(S,ev))die(S,ev,'chase');camera(S,R);return ev}   /* the key stands him up off a perch */
+  {const r0=S.room;if(undoStep(S,inp,ev)){if(S.sit)ev.push('stand');S.sit=0;S.still=0;if(stepChase(S,ev))die(S,ev,'chase');camera(S,ROOMS[S.room],r0!==S.room);return ev}}   /* the key stands him up off a perch */
   if(p.rez>0)p.rez--;
   if(p.inv>0)p.inv--;
   stepEnemies(S,R,ev);
@@ -292,14 +281,15 @@ export function step(S,inp,ev=[]){
   if(S.mode==='dark')S.idle=inp.any||inp.drag?0:S.idle+1;
   {const c=floodTouch(S,R,inp,ev);if(c>=0)die(S,ev,c)}   /* rams, pinches, knocks, a piranha's chomp, shell pushes (game/fish.js) */
   {const c=cinderTouch(S,R,ev);if(c>=0)die(S,ev,c)}   /* vines smother embers, drills open beetles; an ember, a beetle or an eruption (game/cinders.js) */
-  {const c=crystalTouch(S,R,ev);if(c!==-1)die(S,ev,c)}   /* Crystals: shard steps, beams, receivers, rams, the Echo (game/crystals.js, echo.js) */
+  {const c=crystalTouch(S,R,ev);if(c!==-1)die(S,ev,c)}   /* Crystals: shard steps, beams, receivers, rams (game/crystals.js) */
+  stepEcho(S,R,ev);   /* his shadow does what he undid, in any room (game/echo.js) */
   touch(S,R,ev);
   stepLiquid(S,R,ev);   /* ripples (game/liquid.js) */
   if(!p.dead)transition(S,R);
   if(S.mode==='play'&&!S.seen[S.room]){S.seen[S.room]=1;ev.push('room')}
   if(stepChase(S,ev))die(S,ev,'chase');   /* game/chases.js */
   stuck(S,ev);
-  undoRecord(S);   /* this live frame into the Undo buffer (only while he owns it; never dead) */
+  undoRecord(S);   /* this live frame into the Undo history (only while he owns it; never dead) */
   camera(S,ROOMS[S.room]);
   return ev;
 }
@@ -579,7 +569,7 @@ export function mount(el,opts={}){
       const R=ROOMS[id],t=R.torches[R.torches.length-1];enterRoom(S,id,spot(S,R,t.tx,t.ty));
       if(!lit0&&opts.onTorch)opts.onTorch({restored:false,warp:true});
     },
-    grant(k,v){S.items[k]=v?1:0;if(v&&k==='root')S.p.root=1;if(v&&k==='board')S.p.dc=1;if(k==='undo'){undoClear(S);undoFill(S)}S.items=items(S.items);save(S)},   /* no forged board without the board */   /* the item's charge: the root jump, the dash */
+    grant(k,v){S.items[k]=v?1:0;if(v&&k==='root')S.p.root=1;if(v&&k==='board')S.p.dc=1;if(k==='undo')undoClear(S);S.items=items(S.items);save(S)},   /* no forged board without the board */   /* the item's charge: the root jump, the dash */
     piece(i,v){S.pieces[i]=v?1:0;if(!v)S.placed[i]=0;save(S)},
     place(i,v){S.placed[i]=v?1:0;if(v)S.pieces[i]=1;S.door=S.placed.every(Boolean)?1:0;S.doorT=S.door?999:0;save(S)},
     assist(v){setAssist(v)},

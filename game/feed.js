@@ -199,7 +199,7 @@ const KIND={
     stun(S,e,ev){e.st=1;e.wrap=BEETLE.shell;e.grace=0;beetleBox(e);e.pass=ov(e,S.p)?1:0;ev.push('beetle_open')},   /* knocked out of its shell, as a drill does */
   },
   prism:{
-    can:e=>!!e.lens&&!e.ret,
+    can:e=>!!e.lens&&!e.ret&&!e.set,   /* a lens set in the rock (ent set) is part of a lock: no plant draws it out */
     wants(S,R,e,d){return sees(S,R,ecx(e),ecy(e),d.x,d.y-4)},
     go(S,R,e,d){fly(S,R,e,d.x,d.y-6,NOTICE.speed);return 1},
     stun:wrapIt,

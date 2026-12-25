@@ -1,5 +1,5 @@
 /* Vine claws (item 'claws', Molten). Passive: no key, no button. In the air, falling or at the top of a jump, against a
-   wall (what engine solid() stands him on: rock, rubble, cracked rock, a shut gate; never thorns, liquid or an enemy) and
+   wall (what engine solid() stands him on: rock, rubble, cracked rock, a shut gate; never a wall of glass, thorns, liquid or an enemy) and
    holding toward it, he clings: he slides down it at FEEL.CLING px per frame (player.js). Each cling grows one vine up the
    wall from his feet, if fewer than VINE.max are alive and VINE.cd frames have passed since the last: it takes VINE.grow
    frames to reach VINE.len px (less where the wall ends or a ceiling closes over it), and a flower every VINE.gap px along
@@ -24,7 +24,11 @@ const PW=18,PH=24;   /* player.js's PW, PH (a cycle-free copy) */
 
 const wallCol=(p,s)=>Math.floor((s>0?p.x+PW-1+CLAW.reach:p.x-CLAW.reach)/T);
 /* a wall on side s (1 east, -1 west) beside his middle */
-export const wallAt=(S,R,p,s)=>solid(S,R,wallCol(p,s),Math.floor((p.y+PH/2)/T));
+/* a wall of glass (a shard or a receiver standing on or under another: crystalart.js draws it as one sheer pane) is too smooth, and so is
+   a pane (ent pane), or a vine on its edge would outlast it: claws and vines take rock, rubble, cracked rock, a gate, a lock, a lone shard's edge */
+const at=(R,tx,ty)=>(R.g[ty]&&R.g[ty][tx])||' ',sheer=(R,tx,ty)=>'QR'.includes(at(R,tx,ty))&&((R.qp&&R.qp[tx+','+ty])||'QRY'.includes(at(R,tx,ty-1))||'QRY'.includes(at(R,tx,ty+1)));
+const holds=(S,R,tx,ty)=>solid(S,R,tx,ty)&&!sheer(R,tx,ty);
+export const wallAt=(S,R,p,s)=>holds(S,R,wallCol(p,s),Math.floor((p.y+PH/2)/T));
 export const isDrilled=(S,tx,ty)=>!!S.drilled&&S.drilled.some(d=>d[0]===tx&&d[1]===ty);
 
 /* a vine's flowers, base first: [{x,y,w}] (y the top he stands on) */
@@ -37,16 +41,17 @@ export function footAt(S,x,f0,f1){
   for(const v of S.vines||[])for(const f of flowers(v))if(onFoot(x,f)&&f0<=f.y+1e-6&&f1>=f.y&&(best===null||f.y<best))best=f.y;
   return best;
 }
-/* after his own move: a flower crossed stands him on it (m.hy becomes a landing) */
+/* after his own move: a flower crossed stands him on it (m.hy becomes a landing). Never above where his feet were: a flower's
+   top a rounding error higher would push his head into the ceiling, and the next move would shove him out through it */
 export function foothold(S,p,f0,m,inp){
   if(m.hy>0||(inp&&inp.d)||!S.vines||!S.vines.length)return;const f1=p.y+PH;if(f1<=f0)return;
-  const y=footAt(S,p.x,f0,f1);if(y===null)return;p.y=y-PH;m.hy=1;m.on=-1;
+  const y=footAt(S,p.x,f0,f1);if(y===null)return;p.y=Math.max(y,f0)-PH;m.hy=1;m.on=-1;
 }
 
 function grow(S,R,p,s,ev){
   const fx=s>0?p.x+PW:p.x,by=p.y+PH,wc=s>0?Math.floor(fx/T):Math.floor((fx-1)/T),sc=s>0?Math.floor((fx-1)/T):Math.floor(fx/T);
   /* it climbs only while there is wall beside it and air in front: from his middle up */
-  let top=by;for(let ty=Math.floor((p.y+PH/2)/T);ty>=-1;ty--){if(solid(S,R,wc,ty)&&!solid(S,R,sc,ty))top=ty*T;else break}
+  let top=by;for(let ty=Math.floor((p.y+PH/2)/T);ty>=-1;ty--){if(holds(S,R,wc,ty)&&!solid(S,R,sc,ty))top=ty*T;else break}
   const max=Math.max(0,Math.min(VINE.len,by-top)),x=s>0?fx-VINE.w:fx;
   S.vines.push({x,y:by,w:VINE.w,h:VINE.fh,t:0,s,fx,by,max,len:0});p.cv=1;p.vc=VINE.cd;ev.push('vine');
 }

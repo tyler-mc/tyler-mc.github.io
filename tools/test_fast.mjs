@@ -10,9 +10,9 @@ const SKIP={
   'test_flood.mjs':'passes, but takes about 100 s',
   'test_molten_engine.mjs':'passes, but takes minutes',
   'test_molten.mjs':'passes, but takes minutes',
-  'test_crystals_chain.mjs':'fails: the bot gets stuck at the K7 springboard on a carried state (K7 passes started on its own)',
+  'test_crystals_chain.mjs':'passes, but takes minutes',
   'test_crystals_rooms.mjs':'passes, but takes many minutes; run with node --max-old-space-size=8000',
-  'test_crystals_rooms2.mjs':'passes, but takes many minutes; run with node --max-old-space-size=8000',
+  'test_crystals_rooms2.mjs':'takes many minutes; run with node --max-old-space-size=8000',
 };
 const LIMIT=420e3;   /* ms per suite: they take under 60 s here, a build machine is slower */
 const dir=fileURLToPath(new URL('.',import.meta.url)),self=fileURLToPath(import.meta.url).slice(dir.length);

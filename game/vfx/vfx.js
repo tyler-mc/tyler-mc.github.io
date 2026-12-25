@@ -11,8 +11,6 @@
    Colour frames are ABGR words over an ImageData's bytes (little-endian RGBA), so nothing is copied; they are put into
    their own canvas and drawn over the scene with drawImage, never putImageData'd onto it (alpha 0 would wipe it). */
 import sparkle from './effects/sparkle.js';
-import pickup from './effects/pickup.js';
-import powerUp from './effects/power-up.js';
 import holyLight from './effects/holy-light.js';
 import impact from './effects/impact.js';
 import movement from './effects/movement.js';
@@ -25,7 +23,7 @@ import {USE,COLORS,AMBIENT,ROOM_AMBIENT,FOG,OFF,MAX} from './map.js';
 
 export const LIGHT_GAIN=1.6;   /* light-buffer luminance (0..1 a px) x this goes into the renderer's L; 1.6 was the harness's guess */
 export const DT=1/60;          /* engine STEP */
-const FX={sparkle,pickup,'power-up':powerUp,'holy-light':holyLight,impact,movement,fireflies,'falling-leaves':fallingLeaves,fog,bubbles,embers};
+const FX={sparkle,'holy-light':holyLight,impact,movement,fireflies,'falling-leaves':fallingLeaves,fog,bubbles,embers};
 /* options these effects use already packed (their fallbacks are pre-mapped), so '#rrggbb' must be packed here */
 const PACKED={'holy-light':['colors'],impact:['ramp'],movement:['colors','groundColor']};
 const LAYERS=['back','front'],SOLID='#=';   /* rock and rubble (render.js solidCh, less the gate, which moves) */
@@ -35,7 +33,6 @@ export const pk=h=>{const v=parseInt(h.slice(1),16);return ((255<<24)|((v&255)<<
 const pkAll=c=>Array.isArray(c)?c.map(pkAll):typeof c==='string'?pk(c):c;
 /* per-channel saturating add, as the effects' own Px.add */
 const addc=(d,c)=>{const r=Math.min(255,(d&255)+(c&255)),g=Math.min(255,((d>>>8)&255)+((c>>>8)&255)),b=Math.min(255,((d>>>16)&255)+((c>>>16)&255));return ((255<<24)|(b<<16)|(g<<8)|r)>>>0};
-const BLANK={w:1,h:1,data:new Uint32Array(1)};   /* pickup's own sprite: the item is already gone when its trigger fires */
 /* the Actor stub's silhouette: his 22 px body (FR idle, rx = ry = 11) on two shoes, INK rim, a mid fill, one highlight.
    Alpha is 255 everywhere it is set (movement's shade() skips anything else). Effect px, feet on the bottom row. */
 const SIL=(()=>{const w=22,h=24,d=new Uint32Array(w*h),ink=pk('#1a1716'),mid=pk('#9a96a8'),hi=pk('#e8e6f0');
@@ -68,7 +65,7 @@ export function createVfx({reduce=false,mk,rooms=null,PIECES=[],fragCentre=null,
   function seed(){let h=(v.n++ +1)>>>0;h^=h>>>16;h=Math.imul(h,0x7feb352d)>>>0;h^=h>>>15;h=Math.imul(h,0x846ca68b)>>>0;h^=h>>>16;return (h>>>0)||1}
 
   /* the mascot as an effect Actor: feet() and head() in world units, silhouette() in effect px, all read live from the
-     last step's S.p (the root pickup starts his demo jump, so he leaves the spot) */
+     last step's S.p */
   const actor=()=>({
     feet:()=>{const p=v.S.p;return [(p.x+p.w/2)*2,(p.y+p.h)*2]},
     head:()=>{const p=v.S.p;return [(p.x+p.w/2)*2,(p.y+p.h-22)*2]},
@@ -80,7 +77,6 @@ export function createVfx({reduce=false,mk,rooms=null,PIECES=[],fragCentre=null,
     const C=COLORS[name],pal=C&&(C[key]||C.any)||{};
     const {clip,remap,...opt}={...u.o,...pal,...o,seed:seed(),...HOOKS};
     for(const k of PACKED[u.fx]||[])if(opt[k]!=null)opt[k]=pkAll(opt[k]);
-    if(u.sprite===false&&opt.item===undefined)opt.item=BLANK;
     let fx;try{fx=FX[u.fx](opt)}catch(_){v.err++;return null}
     const e={name,u,fx,amb:!!u.ambient,dead:0,
       clip:clip&&Number.isFinite(opt.y)?{top:opt.y/2-clip.h,fade:Math.max(1,clip.fade|0)}:null,   /* room px */
@@ -134,14 +130,11 @@ export function createVfx({reduce=false,mk,rooms=null,PIECES=[],fragCentre=null,
 
   /* ---------- triggers: state that just turned on, against the last step (engine events carry no position) ---------- */
   const cpKey=c=>c?c.room+':'+c.tx+','+c.ty:'';
-  const snap=S=>({wrap:S.ens.map(e=>e.wrap|0),items:{...S.items},pieces:S.pieces.slice(),placed:S.placed.slice(),door:S.door,torches:{...S.torches},cp:cpKey(S.cp)});
+  const snap=S=>({wrap:S.ens.map(e=>e.wrap|0),pieces:S.pieces.slice(),placed:S.placed.slice(),door:S.door,torches:{...S.torches},cp:cpKey(S.cp)});
   function triggers(S,R,ev){
     const P=v.prev,b=R.biome,at=(n,x,y,key,o)=>add(n,{x:x*2,y:y*2,...o},key);
     /* stun: wrap only counts down, so any rise is a (re-)stun; the enemy's centre, no light */
     S.ens.forEach((e,i)=>{if((e.wrap|0)>(P.wrap[i]|0))at('stun',e.x+e.w/2,e.y+e.h/2,b)});
-    for(const id in S.items)if(S.items[id]&&!P.items[id]){const p=S.p;
-      if(id==='root')at('root',p.x+p.w/2,p.y+p.h,b,{actor:actor()});
-      else{const it=R.items.find(q=>q.id===id);if(it)at('item',it.tx*T+OFF.item[0],it.ty*T+OFF.item[1],b);else at('item',p.x+p.w/2,p.y+p.h/2,b)}}
     S.pieces.forEach((on,k)=>{if(!on||P.pieces[k])return;const f=R.pedestals.find(q=>PIECES.indexOf(q.piece)===k);
       if(f)at('piece',f.tx*T+OFF.piece[0],(f.ty+1)*T+OFF.piece[1],f.piece)});
     /* the fourth fragment and the door turn on in one step: the door's beam stands for both */
@@ -199,7 +192,7 @@ export function createVfx({reduce=false,mk,rooms=null,PIECES=[],fragCentre=null,
   function draw1(e,ox,oy){
     const nl=!!e.u.noLight,lit=e.u.slot==='lit';
     for(const layer of LAYERS){
-      const s=lit?SL.lit:SL[layer],iso=e.remap||(e.clip&&layer==='back');s.on=1;
+      const s=lit?SL.lit:e.u.behind?SL.back:SL[layer],iso=e.remap||(e.clip&&layer==='back');s.on=1;
       try{e.fx.draw(iso?SCR:nl?FJ[s.k]:FL[s.k],layer)}catch(_){e.dead=1;v.err++;if(iso){sc.fill(0);sl.fill(0)}return}
       if(iso)merge(e,s.color,nl,layer,ox,oy);
     }

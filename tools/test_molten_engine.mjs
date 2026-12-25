@@ -300,10 +300,11 @@ console.log('12. drawing (a stub canvas): lava, cracked rock, vines, the burn, t
     const ed=newState();ed.liq=null;ed.items={};ed.p.hide=1;rend.draw(ed,ROOMS.drw);   /* the editor draws with no liquid sim */
   }catch(e){threw=e}
   ok(!threw,`a room with lava, cracked rock, vines and a burning board draws without error${threw?': '+threw.stack.split('\n').slice(0,3).join(' | '):''}`);
-  // the cling pose: one fixed sprite per side, no per-frame variants in the look key
-  const C2=playState('drw',1*T+2,5*T,{claws:1});const keys=new Set();
-  for(let i=0;i<40;i++){E.step(C2,I({l:1}),[]);rend.step(C2,[],false);const l=rend.look(C2);if(C2.p.cl)keys.add([l.f,l.dir.join(),l.face,l.dx|0,l.sp|0,l.happy|0].join('|'))}
-  ok(keys.size===1&&[...keys][0]==='cling|-1,-1||4|0|0',`clinging, the look is one fixed pose, his body 4 px off the wall (${[...keys]})`);   /* 4: render.js moves him off the wall by his arm's length */
+  // the cling pose (mascot/anim_claws.js): he grabs, then scrabbles down through a few poses, always facing his wall and never shifted off the engine's spot
+  const C2=playState('drw',1*T+2,5*T,{claws:1});const poses=[],off=new Set();
+  for(let i=0;i<60;i++){E.step(C2,I({l:1}),[]);rend.step(C2,[],false);const l=rend.look(C2);if(C2.p.cl){if(poses[poses.length-1]!==l.pose)poses.push(l.pose);off.add([l.f,l.flip,l.dir[0],l.dx|0,l.sp|0].join('|'))}}
+  ok(poses[0]==='claws:0'&&['claws:1','claws:2','claws:3'].every(k=>poses.includes(k)),`clinging, he grabs and then slides hand under hand (${poses.join(' ')})`);
+  ok(off.size===1&&[...off][0]==='cling|1|-1|0|0',`and he keeps to the wall on his left while he does (${[...off]})`);
   ok(!M.FR||(M.FR.cling&&M.FR.cling[2]+M.FR.cling[1]===11),'its frame keeps his feet on row 42 like every other (skipped: the redesigned mascot has no FR table)');
   // an ASCII proof of the pose (eyes up toward the wall, claws in the wall)
   const sp=M.sprite({f:'cling',dir:[1,-1],blink:0,face:'',stage:1});const g=sp._c.px,pal={'#1A1716':'k','#ffffff':'w','#FF3333':'r','#FF9A9A':'p','#B01E23':'R','#FF7A7A':'c','#0B5A55':'n','#3FC2B5':'T'};
