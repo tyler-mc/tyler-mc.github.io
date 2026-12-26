@@ -14,6 +14,16 @@
    A stage change is otherwise a one-off swap, no tween. Wake Up game: not wired yet. Reduced motion: the same stage, static. Flip mirrors the leaf with the body. */
 export const LEAF={
   stem:[[3,-3],[2,-2],[2,-1]],
+  /* wilted (look.lf:'droop', the 404 dialog): the stem rises, bends over, and the leaf hangs down beside the head */
+  droop:{stem:[[2,-1],[2,-2],[3,-3],[4,-3]],ox:5,oy:-3,rows:[
+    "Thh....",
+    "hTThh..",
+    ".hnTTh.",
+    "..hnTTh",
+    "...hnTh",
+    "....hTh",
+    ".....h."
+  ]},
   stages:[
     {ox:2,oy:-8,rows:[
       "..hhh.",

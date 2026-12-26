@@ -56,7 +56,7 @@ jobs:
       - name: Stamp file versions
         run: python3 tools/bump_assets.py
       - name: Leave out the game's dev tools and the build scripts
-        run: rm -rf game/index.html game/dev game/editor.js game/docs tools
+        run: rm -rf game/index.html game/dev game/editor.js game/docs tools discover/README.md
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

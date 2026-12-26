@@ -64,6 +64,8 @@ export const FACES={
   yawn2: {eye:SLIT,mouth:{rows:[".kk.","kmmk","kmmk",".kk."],ox:-2,oy:-1}},                            // taller o, eyes nearly shut
   yawn3: {eye:ARC_DN,mouth:{rows:[".kkkk.","kmmmmk","kmRRmk",".kkkk."],ox:-3,oy:-1}},                  // wide open with a tongue, eyes shut
   worry: {eye:BROWS,eyeR:mir(BROWS),mouth:{rows:[".kk.k","k..k."],ox:-3,oy:0}},                        // brows up and in, wobbly mouth
+  chew1: {eye:ARC_UP,mouth:{rows:["k..k..",".kk..."],ox:-3,oy:0}},                                    // munching: the closed mouth goes round, one side
+  chew2: {eye:ARC_UP,mouth:{rows:["..k..k","...kk."],ox:-3,oy:0}},                                    // and the other
   ouch:  {eye:SHUT_GT,eyeR:WIDE,mouth:{rows:["kkkkk.","kwkwkk",".kkkk."],ox:-3,oy:0}},                 // left eye shut, right eye wide, lopsided grimace
 };
 /* eyelids: 5 rows of 4 over the eye's white interior; index = look.lid - 1 */

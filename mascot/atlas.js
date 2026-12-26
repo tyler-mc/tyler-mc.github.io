@@ -21,6 +21,7 @@ import {ANIM_ROOT} from './anim_root.js';
 import {ANIM_LEAN} from './anim_lean.js';
 import {ANIM_DASH} from './anim_dash.js';
 import {ANIM_CLAWS} from './anim_claws.js';
+import {ANIM_ACT,ACT_LEAVES,ACT_FACES} from './anim_act.js';
 import {LEAF_STREAM} from './anim_stream.js';
 import {ANIM_FX} from './anim_fx.js';
 export const INK='#1A1716';
@@ -36,8 +37,9 @@ export const MB={B:'#F1E9D2',b:'#C9BFA5',Y:'#F6B92B',k:INK,r:'#FF3333',p:'#FF9A9
 /* authored whole-sprite frames: s.pose='name:index' ('trash:2'), s.flip mirrors it. A frame is {x0,y0,v:[rows],feet:[[x,y,rows],..],fcx,cy,tip,ctr} (absolute cell coordinates);
    baked:true means the face, sprout and hat are already drawn into the rows and compose adds nothing on top; over:{x0,y0,rows} is drawn on top of the body rows (any palette
    char); cellH makes a taller cell; hideCheek hides one cheek pair. See lintPoseFrames in tools/lint_mascot_body.mjs. */
-export const ANIMS={trash:ANIM_TRASH,dance:ANIM_DANCE,mac:ANIM_MAC,walk:ANIM_WALK,ground:ANIM_GROUND,surf:ANIM_SURF,root:ANIM_ROOT,lean:ANIM_LEAN,dash:ANIM_DASH,claws:ANIM_CLAWS};
-export const SWAY={};   /* other shapes of the leaf by name (look.lf): empty here, the game fills it (game/moveart.js); each is [stage 0, stage 1] of {stem,ox,oy,rows} */
+export const ANIMS={trash:ANIM_TRASH,dance:ANIM_DANCE,mac:ANIM_MAC,walk:ANIM_WALK,ground:ANIM_GROUND,surf:ANIM_SURF,root:ANIM_ROOT,lean:ANIM_LEAN,dash:ANIM_DASH,claws:ANIM_CLAWS,act:ANIM_ACT};
+export const SWAY={...ACT_LEAVES};   /* other shapes of the leaf by name (look.lf), from the game's art (mascot/anim_act.js; game/moveart.js registers its own again); each is [stage 0, stage 1] of {stem,ox,oy,rows} */
+Object.assign(FACES,ACT_FACES);
 function poseFrame(p){const [n,i]=String(p).split(':'),A=ANIMS[n];return A&&A.frames&&A.frames[i|0]||null}
 const flipRow=r=>[...r].reverse().join('');
 const ARM_KEYS=Object.keys(ARMS).map(Number);
@@ -47,11 +49,12 @@ export function compose(s){
   const fr=s.hop>0?'hop':s.f==='squash2'?'land':s.f;
   /* ---- pass A: everything except the face, drawn facing right, then mirrored when s.flip ---- */
   let rows,bx,by,cyA,fcxA,tip=null,ctr=null,feetList=null,feetBack=true;
-  const up=PF||s.lv||fr!=='hop'?0:6;   /* a 'hop' pose floats 6 rows up with its feet hidden (os.js poses it so) */
+  const up=PF||s.lv||fr!=='hop'?0:6;   /* a 'hop' pose floats 6 rows up, its shoes tucked under it (os.js poses it so) */
   if(PF){const v=PF.v[bv%PF.v.length];rows=v;bx=PF.x0;by=PF.y0;cyA=PF.cy;fcxA=PF.fcx;tip=PF.tip||null;ctr=PF.ctr||[PF.x0+v[0].length/2,PF.y0+v.length*.6];feetList=PF.feet||[]}
   else{const L=BODY[s.lv||LVMAP[fr]||'rest']||BODY.rest,ln=Math.max(-3,Math.min(3,s.lean|0));   /* s.lean (px, facing right; mirrored with flip): the body, leaf, arms and face slide over the shoes, which stay put */
     rows=L.v[bv%L.v.length];bx=L.x0+ln;by=L.y0-up;cyA=L.cy-up;fcxA=CX+ln;tip=[L.tip[0]+ln,L.tip[1]-up];ctr=[L.ctr[0]+ln,L.ctr[1]-up];
-    if(fr!=='hop'||s.lv){const F=FEET[s.ft]||FEET.stand;feetList=F.feet;feetBack=F.back!==false}}
+    const F=up?FEET.tuck:FEET[s.ft]||FEET.stand;feetList=up?F.feet.map(([x,y,r,b])=>[x,y-up,r,b]):F.feet;feetBack=F.back!==false}
+  if(s.kick)feetList=feetList.map((f,i)=>i===s.kick-1?[f[0],f[1]-3,f[2],f[3]]:f);   /* s.kick 1/2: that shoe is pulled up 3 rows (hanging from the pointer, he treads air) */
   const bw=rows[0].length,bh=rows.length,inB=(x,y)=>{const r=rows[y-by];return !!r&&x>=bx&&x<bx+bw&&r[x-bx]!=='.'};
   if(!s.air)for(let y=SOLE;y<H;y++)for(let x=CX-13;x<CX+13;x++){const dx=(x+.5-CX)/12,dy=(y+.5-(SOLE+2.5))/2.4,e=dx*dx+dy*dy;if(e>1)continue;
     const p2=(y>>1)&1?2:0;if(y%2===1&&((x+p2)%4===0||(e<.5&&(x+p2)%4===1)))g[y][x]='h'}
@@ -76,17 +79,22 @@ export function compose(s){
   /* sprout and hat: the leaf grows with the seeds planted (stage 0 is a small bud leaf: he always has one); a hat sits OVER the head tip and the stem and leaf poke out above it */
   if(tip&&!(PF&&PF.baked)){
     const ll=Math.max(-3,Math.min(3,fl?-(s.ll|0):(s.ll|0))),st=Math.min(4,(s.stage|0)+((s.sp|0)>0?1:0)),   /* ll: the leaf's lag in px (the game's sprout trailing his speed): the leaf slides sideways on the stem top */
-      hat=s.hat&&HATS[s.hat],lift=hat?hat.lift|0:0,SW=s.lf&&!hat&&SWAY[s.lf]?SWAY[s.lf][Math.min(1,st)]:null,LS=SW||LEAF.stages[st],stem=SW?SW.stem:LEAF.stem;
+      hat=s.hat&&HATS[s.hat],lift=hat?hat.lift|0:0,SW=hat||!s.lf?null:s.lf==='droop'?LEAF.droop:SWAY[s.lf]?SWAY[s.lf][Math.min(1,st)]:null,LS=SW||LEAF.stages[st],stem=SW?SW.stem:LEAF.stem;
     const SL=s.ls&&LEAF_STREAM[(s.ls|0)-1],la=PF&&PF.leafAt||tip;   /* s.ls 1..3: the sprout blown back by the wind (mascot/anim_stream.js) instead of the upright stem and leaf */
-    if(!SL)for(const [sx,sy] of stem)if(g[tip[1]+sy])g[tip[1]+sy][tip[0]+sx]='n';
+    /* s.so (the desktop): the dark stem all but vanishes on the teal wallpaper, so there it is a light stem with an ink edge either side and the leaf reads as attached */
+    const sc=s.so?'T':'n',edge=(x,y)=>{if(s.so&&g[y])for(const i of [x-1,x+1])if(g[y][i]==='.')g[y][i]='k'};
+    if(!SL)for(const [sx,sy] of stem)if(g[tip[1]+sy]){g[tip[1]+sy][tip[0]+sx]=sc;edge(tip[0]+sx,tip[1]+sy)}
     if(hat)stamp(g,hat.rows,tip[0]-hat.ax,tip[1]-hat.ay);
     const top=stem.reduce((m,p)=>p[1]<m[1]?p:m,stem[0]);
-    if(!SL)for(let i=1;i<=lift;i++){const y=tip[1]+top[1]-i;if(g[y])g[y][tip[0]+top[0]]='n'}
+    if(!SL)for(let i=1;i<=lift;i++){const y=tip[1]+top[1]-i;if(g[y]){g[y][tip[0]+top[0]]=sc;edge(tip[0]+top[0],y)}}
     const XS=s.xl&&XLEAF[s.xl]&&XLEAF[s.xl][Math.max(0,Math.min(2,s.xs|0))],at=SL?la:[tip[0]+top[0],tip[1]+top[1]],xs=()=>stamp(g,XS.rows,at[0]+XS.dx,at[1]-lift+XS.dy);   /* the game's extra leaf (under the main one) or flower (over it): mascot/xleaf.js */
     if(XS&&s.xl==='leaf')xs();
     if(SL)stamp(g,SL.rows,la[0]+SL.ox,la[1]+SL.oy-(la===tip?lift:0));else if(LS)stamp(g,LS.rows,tip[0]+LS.ox+(SW?0:ll),tip[1]+LS.oy-lift);
     if(XS&&s.xl==='flower')xs()}
-  if(PF&&PF.over)stamp(g,PF.over.rows,PF.over.x0,PF.over.y0);
+  /* a baked frame carries a big leaf and a sweat bead; on the desktop (s.so) a mascot who still has his small bud keeps it (PF.bud) and the bead is left out */
+  const bud=s.so&&(s.stage|0)<2&&PF&&PF.bud;
+  if(PF&&PF.over)stamp(g,bud?PF.over.rows.map(r=>r.replace(/[hTn]/g,'.')):PF.over.rows,PF.over.x0,PF.over.y0);
+  if(bud)stamp(g,bud[2],bud[0],bud[1]);
   if(fl)for(let y=0;y<Hh;y++)g[y].reverse();
   if(PF&&PF.baked){shiftX(g,s.dx|0);if(s.fx)putFx(g,s.fx);return g}
   /* ---- pass B: the face and the things around the head, on the final (possibly mirrored) grid ---- */

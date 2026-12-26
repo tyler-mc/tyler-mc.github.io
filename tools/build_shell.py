@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Stamp the OS menu bar, window frame and analytics tag into the static pages (project pages, press kit, 404), between markers.
+Every page also gets print.css and, for whoever reads the source, the mascot (tools/mascot.txt).
 
 The first run replaces the old <nav> and wraps <main>; later runs only refresh the marked blocks, so the shared
 markup lives here and is never hand-copied. Idempotent.
@@ -37,6 +38,37 @@ def analytics(p):
   <script src="{p}analytics.js"></script>
   <script defer src="https://cloud.umami.is/script.js" data-website-id="0f6eb15d-dcd5-46dd-8fc6-24269aaa06a9" data-domains="jtylermc.ca,www.jtylermc.ca" data-do-not-track="true" data-exclude-hash="true"></script>
   <!-- /os:analytics -->'''
+
+
+# Hidden things (discover/README.md): the case study's creature and the page's own module, each only when its file exists.
+def discover(p, name, project):
+    files = [f'discover/critters/{name}.js'] if project else []
+    files = [f for f in files + [f'discover/pages/{name}.js'] if os.path.exists(os.path.join(ROOT, f))]
+    if not files:
+        return ''
+    # the press kit's two characters are drawn with the creature engine
+    first = ['discover/finds.js', 'discover/everywhere.js'] + (['discover/critters.js'] if project or name == 'press-kit' else [])
+    tags = '\n  '.join(f'<script src="{p}{f}" defer></script>' for f in first + files)
+    return f'''<!-- os:discover -->
+  {tags}
+  <!-- /os:discover -->'''
+
+
+MASCOT = '<!--\n' + open(os.path.join(ROOT, 'tools', 'mascot.txt'), encoding='utf-8').read().rstrip('\n') + '\n-->'
+
+
+def every_page(path, prefix):
+    """The print styles last in the head, so they win, and the mascot right after the charset (which has to be in the first 1024 bytes)."""
+    with open(path, encoding='utf-8') as f:
+        s = f.read()
+    s = re.sub(r'\n<!--\n[^a-zA-Z]{200,}?\n-->', '', s)
+    s, n = re.subn(r'<meta charset="UTF-8">', lambda m: m.group(0) + '\n' + MASCOT, s, count=1)
+    assert n == 1, path + ': no charset'
+    if 'print.css' not in s:
+        s, n = re.subn(r'\n</head>', lambda m: f'\n  <link rel="stylesheet" href="{prefix}print.css" media="print">' + m.group(0), s, count=1)
+        assert n == 1, path + ': no </head>'
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(s)
 
 
 FRAME_END = '<!-- os:frame-end --></div><!-- /os:frame-end -->'
@@ -77,6 +109,13 @@ def stamp(path, title, close, acc, ink, prefix, frame=True):
     else:
         s, n = re.subn(r'(\n)(\s*)(</body>)', lambda m: m.group(1) + '  ' + analytics(prefix) + '\n' + m.group(3), s, count=1)
         assert n == 1, path + ': no </body>'
+    # hidden things: after analytics, so TK is there first
+    name = os.path.basename(path)[:-5]
+    block = discover(prefix, name, prefix == '../')
+    s = re.sub(r'\n\s*<!-- os:discover -->.*?<!-- /os:discover -->', '', s, flags=re.S)
+    if block:
+        s, n = re.subn(r'<!-- /os:analytics -->', lambda m: m.group(0) + '\n  ' + block, s, count=1)
+        assert n == 1, path + ': no analytics block'
     with open(path, 'w', encoding='utf-8') as f:
         f.write(s)
 
@@ -90,6 +129,10 @@ def main():
         stamp(p, title, '../index.html#work', m['acc'], m['ink'], '../')
     stamp(os.path.join(ROOT, 'press-kit.html'), 'Press Kit', 'index.html#press', '#FF3333', '#fff', '')
     stamp(os.path.join(ROOT, '404.html'), '', '', '', '', '/', frame=False)
+    for p in sorted(glob.glob(os.path.join(ROOT, 'projects', '*.html'))):
+        every_page(p, '../')
+    for name, prefix in (('index.html', '/'), ('simple.html', '/'), ('404.html', '/'), ('press-kit.html', ''), ('spin.html', '')):
+        every_page(os.path.join(ROOT, name), prefix)
     print('stamped', len(glob.glob(os.path.join(ROOT, 'projects', '*.html'))), 'project pages, press-kit.html and 404.html')
 
 

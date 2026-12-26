@@ -3,6 +3,28 @@
 
 <head>
     <meta charset="UTF-8">
+<!--
+                         _
+                     .-'' '.
+                    (   __.'
+                     \ '
+                    _/
+                  .'  '.
+                .'      '.
+              .'          '.
+            .'              '.
+           /   ____    ____   \
+          |   |    |  |    |   |
+          |   | [] |  | [] |   |
+          |   |____|  |____|   |
+         .|                    |.
+       .' |         __         | '.
+      (   |                    |   )
+       '.  \                  /  .'
+      .-'''-'._            _.'-'''-.
+     (         )''''''''''(         )
+      '-------'            '-------'
+-->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Bully | Tyler McCulloch | Game Designer at Rockstar Games</title>
@@ -54,12 +76,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;1,400&family=Tiny5&display=swap">
-    <link rel="stylesheet" href="../styles.css?v=886f7a89">
-    <link rel="stylesheet" href="../os-page.css?v=a5ed019d">
+    <link rel="stylesheet" href="../styles.css?v=2c15bf0a">
+    <link rel="stylesheet" href="../os-page.css?v=1cab6bb4">
     <link rel="icon" href="../favicon.ico" sizes="any">
     <link rel="icon" href="../images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
     <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/projects/*"},"eagerness":"moderate"}]}</script>
+  <link rel="stylesheet" href="../print.css?v=6937ae47" media="print">
 </head>
 
 <body>
@@ -148,33 +171,33 @@
                 </figure>
                 <p>Multiple enemies could surround you but they could only attack you based on a token system we created
                     inspired by classic kung fu movies where only one enemy would attack you at a time.</p>
-                <figure class="dg" role="group" aria-label="Diagram of the token system: many enemies surround you, only one attacks at a time">
+                <figure class="dg" role="group" aria-label="Diagram of the token system: many enemies surround you, only one attacks at a time" data-play="bully">
                     <div class="dg__frame">
                         <svg class="dg__wide" viewBox="0 0 720 390" role="img" aria-label="Top-down sketch: you in the middle, enemies all around. One enemy holds the token and attacks; the others surround you and do not attack.">
                 <defs><marker id="bl-w-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="red-fill"/></marker></defs>
                 <circle cx="215" cy="210" r="165" class="tint" style="opacity:.55"/>
                 <circle cx="215" cy="210" r="165" class="ink-thin"/>
-                <line x1="188.1" y1="109.5" x2="203.6" y2="167.5" class="ink-dash"/>
-                <line x1="197.8" y1="169.1" x2="209.4" y2="165.9" class="ink-thin"/>
-                <circle cx="183.4" cy="92.2" r="12" class="paper"/>
-                <line x1="294.7" y1="276.8" x2="248.7" y2="238.3" class="ink-dash"/>
-                <line x1="252.6" y1="233.7" x2="244.8" y2="242.9" class="ink-thin"/>
-                <circle cx="308.5" cy="288.4" r="12" class="paper"/>
-                <line x1="166.2" y1="301.8" x2="194.3" y2="248.8" class="ink-dash"/>
-                <line x1="199.6" y1="251.7" x2="189.0" y2="246.0" class="ink-thin"/>
-                <circle cx="157.7" cy="317.7" r="12" class="paper"/>
-                <line x1="113.3" y1="188.4" x2="172.0" y2="200.9" class="ink-dash"/>
-                <line x1="170.7" y1="206.7" x2="173.2" y2="195.0" class="ink-thin"/>
-                <circle cx="95.7" cy="184.6" r="12" class="paper"/>
-                <line x1="278.0" y1="181.9" x2="235.1" y2="201.1" class="red" marker-end="url(#bl-w-ar)"/>
-                <circle cx="293.6" cy="175.0" r="12" class="red-fill"/>
-                <circle cx="293.6" cy="175.0" r="12" class="ink"/>
-                <path d="M308.6 152.0L316.6 160.0L308.6 168.0L300.6 160.0z" class="red-fill" style="stroke:var(--text-primary);stroke-width:1.5"/>
-                <circle cx="215" cy="210" r="19" class="ink-fill"/>
-                <text x="215" y="214.5" text-anchor="middle" class="t-b" style="fill:var(--bg-primary)">YOU</text>
+                <line x1="188.1" y1="109.5" x2="203.6" y2="167.5" class="ink-dash mv-line"/>
+                <line x1="197.8" y1="169.1" x2="209.4" y2="165.9" class="ink-thin mv-tick"/>
+                <circle cx="183.4" cy="92.2" r="12" class="paper mv-foe"/>
+                <line x1="294.7" y1="276.8" x2="248.7" y2="238.3" class="ink-dash mv-line"/>
+                <line x1="252.6" y1="233.7" x2="244.8" y2="242.9" class="ink-thin mv-tick"/>
+                <circle cx="308.5" cy="288.4" r="12" class="paper mv-foe"/>
+                <line x1="166.2" y1="301.8" x2="194.3" y2="248.8" class="ink-dash mv-line"/>
+                <line x1="199.6" y1="251.7" x2="189.0" y2="246.0" class="ink-thin mv-tick"/>
+                <circle cx="157.7" cy="317.7" r="12" class="paper mv-foe"/>
+                <line x1="113.3" y1="188.4" x2="172.0" y2="200.9" class="ink-dash mv-line"/>
+                <line x1="170.7" y1="206.7" x2="173.2" y2="195.0" class="ink-thin mv-tick"/>
+                <circle cx="95.7" cy="184.6" r="12" class="paper mv-foe"/>
+                <line x1="278.0" y1="181.9" x2="235.1" y2="201.1" class="red mv-strike" marker-end="url(#bl-w-ar)"/>
+                <circle cx="293.6" cy="175.0" r="12" class="red-fill mv-lead"/>
+                <circle cx="293.6" cy="175.0" r="12" class="ink mv-lead"/>
+                <path d="M308.6 152.0L316.6 160.0L308.6 168.0L300.6 160.0z" class="red-fill mv-token" style="stroke:var(--text-primary);stroke-width:1.5"/>
+                <circle cx="215" cy="210" r="19" class="ink-fill mv-you"/>
+                <text x="215" y="214.5" text-anchor="middle" class="t-b mv-you" style="fill:var(--bg-primary)">YOU</text>
                 <g><rect x="0" y="0" width="196" height="26" class="ink-fill"/><text x="12" y="18" class="t-b" style="fill:var(--bg-primary)">FIG. 1</text><line x1="67" y1="6" x2="67" y2="20" style="stroke:var(--bg-primary);stroke-width:1"/><text x="77" y="18" class="t-b t-caps" style="fill:var(--bg-primary)">Token system</text></g>
                 <text x="0" y="384" class="t-caps t-muted">Plan view</text>
-                <text x="322" y="157" class="t-b t-red t-caps">Token</text>
+                <text x="322" y="157" class="t-b t-red t-caps mv-token">Token</text>
                 <text x="432" y="64" class="t-b t-caps t-muted">Key</text>
                 <line x1="432" y1="74" x2="712" y2="74" class="ink-thin"/>
                 <circle cx="444" cy="118" r="11" class="red-fill"/><circle cx="444" cy="118" r="11" class="ink"/><path d="M458 97L465 104L458 111L451 104z" class="red-fill" style="stroke:var(--text-primary);stroke-width:1.5"/>
@@ -195,26 +218,26 @@
                 <defs><marker id="bl-n-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="red-fill"/></marker></defs>
                 <circle cx="170" cy="196" r="148" class="tint" style="opacity:.55"/>
                 <circle cx="170" cy="196" r="148" class="ink-thin"/>
-                <line x1="139.2" y1="111.4" x2="155.0" y2="154.7" class="ink-dash"/>
-                <line x1="149.3" y1="156.7" x2="160.6" y2="152.6" class="ink-thin"/>
-                <circle cx="133.1" cy="94.5" r="12" class="paper"/>
-                <line x1="238.9" y1="253.9" x2="203.7" y2="224.3" class="ink-dash"/>
-                <line x1="207.6" y1="219.7" x2="199.8" y2="228.9" class="ink-thin"/>
-                <circle cx="252.7" cy="265.4" r="12" class="paper"/>
-                <line x1="127.7" y1="275.5" x2="149.3" y2="234.8" class="ink-dash"/>
-                <line x1="154.6" y1="237.7" x2="144.0" y2="232.0" class="ink-thin"/>
-                <circle cx="119.3" cy="291.4" r="12" class="paper"/>
-                <line x1="82.0" y1="177.3" x2="127.0" y2="186.9" class="ink-dash"/>
-                <line x1="125.7" y1="192.7" x2="128.2" y2="181.0" class="ink-thin"/>
-                <circle cx="64.4" cy="173.5" r="12" class="paper"/>
-                <line x1="222.8" y1="165.5" x2="189.1" y2="185.0" class="red" marker-end="url(#bl-n-ar)"/>
-                <circle cx="237.5" cy="157.0" r="12" class="red-fill"/>
-                <circle cx="237.5" cy="157.0" r="12" class="ink"/>
-                <path d="M252.5 134.0L260.5 142.0L252.5 150.0L244.5 142.0z" class="red-fill" style="stroke:var(--text-primary);stroke-width:1.5"/>
-                <circle cx="170" cy="196" r="19" class="ink-fill"/>
-                <text x="170" y="200.5" text-anchor="middle" class="t-b" style="fill:var(--bg-primary)">YOU</text>
+                <line x1="139.2" y1="111.4" x2="155.0" y2="154.7" class="ink-dash mv-line"/>
+                <line x1="149.3" y1="156.7" x2="160.6" y2="152.6" class="ink-thin mv-tick"/>
+                <circle cx="133.1" cy="94.5" r="12" class="paper mv-foe"/>
+                <line x1="238.9" y1="253.9" x2="203.7" y2="224.3" class="ink-dash mv-line"/>
+                <line x1="207.6" y1="219.7" x2="199.8" y2="228.9" class="ink-thin mv-tick"/>
+                <circle cx="252.7" cy="265.4" r="12" class="paper mv-foe"/>
+                <line x1="127.7" y1="275.5" x2="149.3" y2="234.8" class="ink-dash mv-line"/>
+                <line x1="154.6" y1="237.7" x2="144.0" y2="232.0" class="ink-thin mv-tick"/>
+                <circle cx="119.3" cy="291.4" r="12" class="paper mv-foe"/>
+                <line x1="82.0" y1="177.3" x2="127.0" y2="186.9" class="ink-dash mv-line"/>
+                <line x1="125.7" y1="192.7" x2="128.2" y2="181.0" class="ink-thin mv-tick"/>
+                <circle cx="64.4" cy="173.5" r="12" class="paper mv-foe"/>
+                <line x1="222.8" y1="165.5" x2="189.1" y2="185.0" class="red mv-strike" marker-end="url(#bl-n-ar)"/>
+                <circle cx="237.5" cy="157.0" r="12" class="red-fill mv-lead"/>
+                <circle cx="237.5" cy="157.0" r="12" class="ink mv-lead"/>
+                <path d="M252.5 134.0L260.5 142.0L252.5 150.0L244.5 142.0z" class="red-fill mv-token" style="stroke:var(--text-primary);stroke-width:1.5"/>
+                <circle cx="170" cy="196" r="19" class="ink-fill mv-you"/>
+                <text x="170" y="200.5" text-anchor="middle" class="t-b mv-you" style="fill:var(--bg-primary)">YOU</text>
                 <g><rect x="0" y="0" width="196" height="26" class="ink-fill"/><text x="12" y="18" class="t-b" style="fill:var(--bg-primary)">FIG. 1</text><line x1="67" y1="6" x2="67" y2="20" style="stroke:var(--bg-primary);stroke-width:1"/><text x="77" y="18" class="t-b t-caps" style="fill:var(--bg-primary)">Token system</text></g>
-                <text x="266" y="139" class="t-b t-red t-caps">Token</text>
+                <text x="266" y="139" class="t-b t-red t-caps mv-token">Token</text>
                 <line x1="0" y1="372" x2="340" y2="372" class="ink-thin"/>
                 <circle cx="14" cy="412" r="11" class="red-fill"/><circle cx="14" cy="412" r="11" class="ink"/><path d="M28 391L35 398L28 405L21 398z" class="red-fill" style="stroke:var(--text-primary);stroke-width:1.5"/>
                 <text x="54" y="407" class="t-b" style="font-size:14px">Holds the token</text>
@@ -261,7 +284,7 @@
                 <span class="case-study__nav-label">← Previous</span>
                 <span class="case-study__nav-title">SOCOM: Tactical Strike</span>
             </a>
-            <a href="max-payne-2.html" class="case-study__nav-link case-study__nav-link--next">
+            <a href="max-payne-2.html" class="case-study__nav-link case-study__nav-link--next" data-art="../images/MayPayne2_banner.jpeg" data-acc="#A40203" data-ink="#fff" data-lift="brightness(1.05)">
                 <span class="case-study__nav-label">Next →</span>
                 <span class="case-study__nav-title">Max Payne 2</span>
             </a>
@@ -277,11 +300,18 @@
 
     <script defer src='https://static.cloudflareinsights.com/beacon.min.js'
         data-cf-beacon='{"token": "8af1412ed9cb4f27834e75b58be35c0e"}'></script>
-    <script src="../page.js?v=45229199" defer></script>
+    <script src="../diagrams.js?v=40ca0df5" defer></script>
+    <script src="../page.js?v=3ff4ba94" defer></script>
   <!-- os:analytics -->
   <script src="../analytics.js?v=9a499a5d"></script>
   <script defer src="https://cloud.umami.is/script.js" data-website-id="0f6eb15d-dcd5-46dd-8fc6-24269aaa06a9" data-domains="jtylermc.ca,www.jtylermc.ca" data-do-not-track="true" data-exclude-hash="true"></script>
   <!-- /os:analytics -->
+  <!-- os:discover -->
+  <script src="../discover/finds.js?v=573194b4" defer></script>
+  <script src="../discover/everywhere.js?v=9c248841" defer></script>
+  <script src="../discover/critters.js?v=32fce47d" defer></script>
+  <script src="../discover/critters/bully.js?v=ad25e622" defer></script>
+  <!-- /os:discover -->
 </body>
 
 </html>

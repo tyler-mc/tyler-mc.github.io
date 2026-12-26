@@ -47,7 +47,8 @@
    REDUCED MOTION: neither sequence runs (trashDive drops him, binShow only waits). If one static pose is wanted, use frame 0.
 
    LIMITS. Baked frames carry no hat (a hat vanishes for the dive and comes back after) and always the stage-3 leaf: a player at leaf stage 0..2 (or 4) sees
-   the leaf change for the length of the dive. Frame 0 matches the stage-3 stretch pose; at another stage only the leaf differs on the swap. compose() needs no change. */
+   the leaf change for the length of the dive. Frame 0 matches the stage-3 stretch pose; at another stage only the leaf differs on the swap. The desktop avoids both: frame 0 is built from
+   his own parts there (os.js trashPose) and a mascot with the small bud keeps it (bud, at the end of this file). */
 export const ANIM_TRASH={frames:[
   /* 0 ready */
   {x0:9,y0:28,baked:true,face:[11,36,28,49],
@@ -920,3 +921,9 @@ export const ANIM_TRASH={frames:[
       ".hhTTTTTTTh...................",
       "...hhhhhhh...................."]}}
 ]};
+/* the same turn with the small bud leaf (atlas.js draws it for a desktop mascot whose leaf has not grown yet): frame -> [x,y,rows]; seen from behind (8..11) it is the same one */
+[[1,29,26,["..hhh.",".hTTTh","hTnnTh","hnh.h.",".kTk..",".kTk..","..T...",".T...."]],
+ [2,33,35,[".hhh...","hTTTh..",".hnTTh.","..hnTh.","..hnTh.","...hTh.","...kTk.","...kTk.","....T..","...T..."]],
+ [3,31,49,["...hh.","..hTTh","..hTTh","..hnTh","..hnh.",".kTk..","kTk...","T....."]],
+ [4,13,59,["hnhkTk","hTnnTh",".hTTTh","..hhh."]],[5,13,59,["hnhkTk","hTnnTh",".hTTTh","..hhh."]],[6,15,59,["hnhkTk","hTnnTh",".hTTTh","..hhh."]],[7,11,58,["hnhkTk","hTnnTh",".hTTTh","..hhh."]]
+].forEach(([i,...b])=>{ANIM_TRASH.frames[i].bud=b;if(i>3)ANIM_TRASH.frames[i+4].bud=b});

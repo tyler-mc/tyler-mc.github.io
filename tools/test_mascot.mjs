@@ -32,6 +32,9 @@ test('atlas.classic.js is current (run python3 tools/build_mascot.py)',()=>{
   const out=fs.readFileSync(path.join(ROOT,'mascot','atlas.classic.js'),'utf8');
   assert.equal(out,execFileSync('python3',[path.join(ROOT,'tools','build_mascot.py'),'--print'],{encoding:'utf8'}));
 });
+test('mascot/anim_act.js still matches the game (run node tools/export_act.mjs, then python3 tools/build_mascot.py)',()=>{
+  assert.equal(fs.readFileSync(path.join(ROOT,'mascot','anim_act.js'),'utf8'),execFileSync(process.execPath,[path.join(ROOT,'tools','export_act.mjs'),'--print'],{encoding:'utf8',maxBuffer:1e8}));
+});
 test('atlas.classic.js draws the same pixels as atlas.js',()=>{
   for(const s of LOOKS.slice(0,200)){const a=mockCtx(A.W,A.H),b=mockCtx(A.W,A.H);A.drawBuddy(a,s);classic.drawBuddy(b,s);assert.deepEqual(a.px,b.px,JSON.stringify(s))}
 });

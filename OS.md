@@ -20,10 +20,12 @@ Old anchors still work on the desktop: `/#work`, `/#about`, `/#experience`, `/#c
 - `index.html`: SEO head, the desktop shell, and the **`#plain` block between the `plain:start` / `plain:end` markers. That block is the hand-edited source of the site's text** (hero, work list, about, how I work, logos, career, the unreleased text, contact). Edit it directly.
 - `os.css`, `os.js`: the desktop. Hand-edited. On a local server, `/?qa` exposes `window.__b` for testing (never on the live site).
 - `os-data.js`, `simple.html`, `rw.css`: **generated, do not edit.**
+- `diagrams.js`: the moving diagrams on the case studies (`data-play` on the figure, `mv-*` classes on the shapes). Used by the pages and by project windows. The page's own SVG is the last frame, so edit the drawing there; a scene reads its positions from it.
 - `plain.css`: styles for the plain pages. `os-page.css`: the window frame and menu bar for the static pages.
 - `tools/os_meta.json`: per-project desktop id, accent colour, hover lift, and the rotating taglines.
-- `images/os/mascot-alert.png`: the mascot on the 404 page.
+- `images/os/mascot-404.png`: the mascot on the 404 page (the current sprite from `mascot/atlas.js`, 2x, with sad brows and a frown).
 - `analytics.js`: the analytics wrapper (see Analytics below).
+- `discover/`: the hidden things to find, on the desktop and the static pages, and `window.OS`, the bridge they use. Contract: `discover/README.md`.
 
 ## Workflow
 
@@ -32,6 +34,8 @@ After editing the `#plain` block, `press-kit.html`, a project page, `styles.css`
 ```
 python3 tools/build_os.py      # os-data.js, simple.html, rw.css (reads #plain, press-kit.html, projects/*.html)
 python3 tools/build_shell.py   # menu bar and window frame on the static pages (between os: markers)
+node tools/export_act.mjs      # mascot/anim_act.js: the poses the desktop mascot shares with the game (after editing game/moveart.js)
+python3 tools/build_mascot.py  # mascot/atlas.classic.js (after editing anything in mascot/)
 python3 tools/bump_assets.py   # cache-busting ?v= hashes, and the import map in index.html that versions game/ and mascot/ (also after editing a game file)
 python3 tools/check_pages.py   # case-study structure checks
 node tools/test_fast.mjs       # the quick game suites (the slow or failing ones are listed in the file)
@@ -40,7 +44,7 @@ node tools/smoke.mjs           # boots the site in Chromium and Firefox: links, 
 
 The deploy (`.github/workflows/static.yml`) runs `check_pages.py`, `test_fast.mjs` and `smoke.mjs` first and does not publish if any fails. `smoke.mjs` needs Playwright: `npm install --no-save playwright && npx playwright install chromium firefox`.
 
-To add a project: write `projects/<slug>.html`, add an `<li data-slug="<slug>">` to the work list in `#plain`, add its entry to `tools/os_meta.json`, and add a first-open line for its id to the `WELCOME` map in `os.js`, and update the hard-coded Work line there ("Seventeen projects. Take your pick."). Then run the workflow.
+To add a project: write `projects/<slug>.html`, add an `<li data-slug="<slug>">` to the work list in `#plain`, add its entry to `tools/os_meta.json`, and add a first-open line for its id to the `WELCOME` map in `os.js`, and update the hard-coded Work line there ("Seventeen projects. Take your pick."). The page before it in the Next chain needs `data-art`, `data-acc`, `data-ink` (and `data-lift`) on its next link: `page.js` builds the next-project card from them. Then run the workflow.
 
 ## Notes
 

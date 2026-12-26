@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Emit mascot/atlas.classic.js, the classic-script copy of mascot/atlas.js that index.html loads before os.js (os.js is not a module).
-It is the same code with the `export` keywords dropped, wrapped in a function that sets window.MASCOT. Run it after editing mascot/atlas.js,
+It is the same code with the `export` keywords dropped, wrapped in a function that sets window.MASCOT. Run it after editing mascot/atlas.js
+(and after node tools/export_act.mjs, which writes mascot/anim_act.js from game/moveart.js),
 before tools/bump_assets.py:
 
     python3 tools/build_mascot.py && python3 tools/bump_assets.py

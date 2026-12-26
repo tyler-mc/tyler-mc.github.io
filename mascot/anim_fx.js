@@ -83,6 +83,9 @@ export const ANIM_FX={
   note:[
     ["..k....","..kk...","..k.k..","..k.k..","..k....","kkk....","kkk...."],
     ["..kkkkk","..kkkkk","..k...k","..k...k","..k...k","kkk.kkk","kkk.kkk"]],
+  noteC:[ // the same two notes in cream with an ink edge, for the dark wallpaper
+    ["...k.....","..kBk....","..kBBk...","..kBkBk..","..kBkBk..",".kkBkk...","kBBBk....","kBBBk....",".kkk....."],
+    ["...kkkkk.","..kBBBBBk","..kBBBBBk","..kBkkkBk","..kBk.kBk",".kkBkkkBk","kBBBkBBBk","kBBBkBBBk",".kkk.kkk."]],
   puff:[ // specks
     ["........","........","..kk....",".kwwk...","kwwwwk..",".kkkk..."],
     ["..kk.kk.",".kwwkwwk","kwwwwwwk","kwwwwwBk",".kwwwBBk","..kkkkk."],
@@ -108,4 +111,4 @@ export const ANIM_FX={
 };
 
 /* the rest-body (x,y) for each sprite's box top-left, as in the wiring note (tools/lint_anim_fx.mjs composes every frame there) */
-export const FX_SPOT={dust:[32,56],dustL:[0,56],z:[25,20],sweat:[25,34],sparkle:[27,28],drool:[22,48],shock:[26,24],tear:[24,47],speed:[0,43],speedL:[32,43],impact:[5,29],note:[28,23],puff:[27,43],heart:[28,25],question:[28,27],spark:[28,28]};
+export const FX_SPOT={dust:[32,56],dustL:[0,56],z:[25,20],sweat:[25,34],sparkle:[27,28],drool:[22,48],shock:[26,24],tear:[24,47],speed:[0,43],speedL:[32,43],impact:[5,29],note:[28,23],noteC:[29,21],puff:[27,43],heart:[28,25],question:[28,27],spark:[28,28]};

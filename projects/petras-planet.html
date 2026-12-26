@@ -3,6 +3,28 @@
 
 <head>
     <meta charset="UTF-8">
+<!--
+                         _
+                     .-'' '.
+                    (   __.'
+                     \ '
+                    _/
+                  .'  '.
+                .'      '.
+              .'          '.
+            .'              '.
+           /   ____    ____   \
+          |   |    |  |    |   |
+          |   | [] |  | [] |   |
+          |   |____|  |____|   |
+         .|                    |.
+       .' |         __         | '.
+      (   |                    |   )
+       '.  \                  /  .'
+      .-'''-'._            _.'-'''-.
+     (         )''''''''''(         )
+      '-------'            '-------'
+-->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Petra's Planet | Tyler McCulloch | Lead Designer</title>
     <meta name="description"
@@ -18,12 +40,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;1,400&family=Tiny5&display=swap">
-    <link rel="stylesheet" href="../styles.css?v=886f7a89">
-    <link rel="stylesheet" href="../os-page.css?v=a5ed019d">
+    <link rel="stylesheet" href="../styles.css?v=2c15bf0a">
+    <link rel="stylesheet" href="../os-page.css?v=1cab6bb4">
     <link rel="icon" href="../favicon.ico" sizes="any">
     <link rel="icon" href="../images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
     <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/projects/*"},"eagerness":"moderate"}]}</script>
+  <link rel="stylesheet" href="../print.css?v=6937ae47" media="print">
 </head>
 
 <body>
@@ -121,7 +144,7 @@
                     would be loaded into a randomized location and left to explore from there. Connecting everyone
                     together encourages players to socialize and make friends, so they could then explore the world
                     together.</p>
-                <figure class="dg" role="group" aria-label="Two maps of the same world. Before: players load into randomized locations and explore from there on their own. After: all players load into one main hub, then head out along paths to explore the world together.">
+                <figure class="dg" role="group" aria-label="Two maps of the same world. Before: players load into randomized locations and explore from there on their own. After: all players load into one main hub, then head out along paths to explore the world together." data-play="hub">
                     <div class="dg__frame">
                         <svg class="dg__wide" viewBox="0 0 720 396" role="img" aria-label="Before and after maps of where players load in">
                             <defs>
@@ -151,7 +174,7 @@
                                 <use href="#pp-w-waves"/>
                                 <use href="#pp-w-land" class="paper"/>
                                 <use href="#pp-w-places"/>
-                                <g class="ink-thin" style="stroke-dasharray:2 3">
+                                <g class="ink-thin mv-trails" style="stroke-dasharray:2 3">
                                     <path d="M104 40c8 6 16 2 20 10s-4 14 4 20"/>
                                     <path d="M206 92c-6 8-2 16-10 20s-12 2-14 10"/>
                                     <path d="M90 118c10 2 12 12 22 12s10-8 18-6"/>
@@ -159,11 +182,11 @@
                                     <path d="M138 176c-8-4-16 2-22-4s-2-12-10-16"/>
                                     <path d="M46 98c4-10 14-8 16-18s-2-10 4-16"/>
                                 </g>
-                                <g class="ink-thin">
+                                <g class="ink-thin mv-loads">
                                     <circle cx="104" cy="40" r="7.5"/><circle cx="206" cy="92" r="7.5"/><circle cx="90" cy="118" r="7.5"/>
                                     <circle cx="226" cy="168" r="7.5"/><circle cx="138" cy="176" r="7.5"/><circle cx="46" cy="98" r="7.5"/>
                                 </g>
-                                <g class="ink-fill">
+                                <g class="ink-fill mv-dots">
                                     <circle cx="104" cy="40" r="3.5"/><circle cx="206" cy="92" r="3.5"/><circle cx="90" cy="118" r="3.5"/>
                                     <circle cx="226" cy="168" r="3.5"/><circle cx="138" cy="176" r="3.5"/><circle cx="46" cy="98" r="3.5"/>
                                 </g>
@@ -171,22 +194,22 @@
                             <text x="20" y="312" class="t">Loaded into a randomized location.</text>
                             <text x="20" y="330" class="t">Left to explore from there.</text>
 
-                            <path d="M336 178H382" class="ink" marker-end="url(#pp-w-ah)"/>
+                            <path d="M336 178H382" class="ink mv-next" marker-end="url(#pp-w-ah)"/>
 
                             <text x="400" y="56" class="t t-b t-caps t-red">After</text>
                             <g transform="translate(400 70)">
                                 <use href="#pp-w-waves"/>
                                 <use href="#pp-w-land" class="paper"/>
                                 <use href="#pp-w-places"/>
-                                <g class="ink" style="stroke-width:1.5">
+                                <g class="ink mv-routes" style="stroke-width:1.5">
                                     <path d="M123.8 91.4L69.6 56.8" marker-end="url(#pp-w-as)"/>
                                     <path d="M174.5 89.1L230.9 45.5" marker-end="url(#pp-w-as)"/>
                                     <path d="M180.4 114.2L239.2 126.2" marker-end="url(#pp-w-as)"/>
                                     <path d="M165.4 134.9L185.5 170.2" marker-end="url(#pp-w-as)"/>
                                     <path d="M123.6 124.3L73.7 155.3" marker-end="url(#pp-w-as)"/>
                                 </g>
-                                <circle cx="150" cy="108" r="27" class="red" style="fill:#fff"/>
-                                <g class="ink-fill">
+                                <circle cx="150" cy="108" r="27" class="red mv-hub" style="fill:#fff"/>
+                                <g class="ink-fill mv-crowd">
                                     <circle cx="142" cy="99" r="3.2"/><circle cx="151" cy="96" r="3.2"/><circle cx="160" cy="101" r="3.2"/>
                                     <circle cx="139" cy="110" r="3.2"/><circle cx="149" cy="107" r="3.2"/><circle cx="159" cy="111" r="3.2"/>
                                     <circle cx="145" cy="119" r="3.2"/><circle cx="155" cy="121" r="3.2"/>
@@ -230,7 +253,7 @@
                             <g transform="translate(10 64)">
                                 <use href="#pp-n-land" class="paper"/>
                                 <use href="#pp-n-places"/>
-                                <g class="ink-thin" style="stroke-dasharray:2 3">
+                                <g class="ink-thin mv-trails" style="stroke-dasharray:2 3">
                                     <path d="M104 40c8 6 16 2 20 10s-4 14 4 20"/>
                                     <path d="M206 92c-6 8-2 16-10 20s-12 2-14 10"/>
                                     <path d="M90 118c10 2 12 12 22 12s10-8 18-6"/>
@@ -238,11 +261,11 @@
                                     <path d="M138 176c-8-4-16 2-22-4s-2-12-10-16"/>
                                     <path d="M46 98c4-10 14-8 16-18s-2-10 4-16"/>
                                 </g>
-                                <g class="ink-thin">
+                                <g class="ink-thin mv-loads">
                                     <circle cx="104" cy="40" r="7.5"/><circle cx="206" cy="92" r="7.5"/><circle cx="90" cy="118" r="7.5"/>
                                     <circle cx="226" cy="168" r="7.5"/><circle cx="138" cy="176" r="7.5"/><circle cx="46" cy="98" r="7.5"/>
                                 </g>
-                                <g class="ink-fill">
+                                <g class="ink-fill mv-dots">
                                     <circle cx="104" cy="40" r="3.5"/><circle cx="206" cy="92" r="3.5"/><circle cx="90" cy="118" r="3.5"/>
                                     <circle cx="226" cy="168" r="3.5"/><circle cx="138" cy="176" r="3.5"/><circle cx="46" cy="98" r="3.5"/>
                                 </g>
@@ -250,21 +273,21 @@
                             <text x="10" y="300" class="t">Loaded into a randomized location.</text>
                             <text x="10" y="318" class="t">Left to explore from there.</text>
 
-                            <path d="M160 334V370" class="ink" marker-end="url(#pp-n-ah)"/>
+                            <path d="M160 334V370" class="ink mv-next" marker-end="url(#pp-n-ah)"/>
 
                             <text x="10" y="398" class="t t-b t-caps t-red">After</text>
                             <g transform="translate(10 408)">
                                 <use href="#pp-n-land" class="paper"/>
                                 <use href="#pp-n-places"/>
-                                <g class="ink" style="stroke-width:1.5">
+                                <g class="ink mv-routes" style="stroke-width:1.5">
                                     <path d="M123.8 91.4L69.6 56.8" marker-end="url(#pp-n-as)"/>
                                     <path d="M174.5 89.1L230.9 45.5" marker-end="url(#pp-n-as)"/>
                                     <path d="M180.4 114.2L239.2 126.2" marker-end="url(#pp-n-as)"/>
                                     <path d="M165.4 134.9L185.5 170.2" marker-end="url(#pp-n-as)"/>
                                     <path d="M123.6 124.3L73.7 155.3" marker-end="url(#pp-n-as)"/>
                                 </g>
-                                <circle cx="150" cy="108" r="27" class="red" style="fill:#fff"/>
-                                <g class="ink-fill">
+                                <circle cx="150" cy="108" r="27" class="red mv-hub" style="fill:#fff"/>
+                                <g class="ink-fill mv-crowd">
                                     <circle cx="142" cy="99" r="3.2"/><circle cx="151" cy="96" r="3.2"/><circle cx="160" cy="101" r="3.2"/>
                                     <circle cx="139" cy="110" r="3.2"/><circle cx="149" cy="107" r="3.2"/><circle cx="159" cy="111" r="3.2"/>
                                     <circle cx="145" cy="119" r="3.2"/><circle cx="155" cy="121" r="3.2"/>
@@ -344,7 +367,7 @@
         <nav class="case-study__nav">
             <a href="form.html" class="case-study__nav-link"><span class="case-study__nav-label">← Previous</span><span
                     class="case-study__nav-title">FORM</span></a>
-            <a href="citizen-grim.html" class="case-study__nav-link case-study__nav-link--next"><span
+            <a href="citizen-grim.html" class="case-study__nav-link case-study__nav-link--next" data-art="../images/CitizenGrim_banner.jpeg" data-acc="#FE7001" data-ink="#1A1716" data-lift="brightness(1.4) saturate(1.2)"><span
                     class="case-study__nav-label">Next →</span><span class="case-study__nav-title">Citizen
                     Grim</span></a>
         </nav>
@@ -357,11 +380,18 @@
     </footer>
     <script defer src='https://static.cloudflareinsights.com/beacon.min.js'
         data-cf-beacon='{"token": "8af1412ed9cb4f27834e75b58be35c0e"}'></script>
-    <script src="../page.js?v=45229199" defer></script>
+    <script src="../diagrams.js?v=40ca0df5" defer></script>
+    <script src="../page.js?v=3ff4ba94" defer></script>
   <!-- os:analytics -->
   <script src="../analytics.js?v=9a499a5d"></script>
   <script defer src="https://cloud.umami.is/script.js" data-website-id="0f6eb15d-dcd5-46dd-8fc6-24269aaa06a9" data-domains="jtylermc.ca,www.jtylermc.ca" data-do-not-track="true" data-exclude-hash="true"></script>
   <!-- /os:analytics -->
+  <!-- os:discover -->
+  <script src="../discover/finds.js?v=573194b4" defer></script>
+  <script src="../discover/everywhere.js?v=9c248841" defer></script>
+  <script src="../discover/critters.js?v=32fce47d" defer></script>
+  <script src="../discover/critters/petras-planet.js?v=3f494633" defer></script>
+  <!-- /os:discover -->
 </body>
 
 </html>

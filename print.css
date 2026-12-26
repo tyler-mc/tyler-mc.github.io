@@ -1,0 +1,43 @@
+/* Paper and PDF, for every page (linked with media="print" by tools/build_shell.py): the page without the desktop around it, in black on white.
+   Printing the desktop itself gives the plain page. After the last line, in the corner, a 10 mm seed */
+@page{margin:14mm 0}
+html,html.os,html.os body,html:not(.os) body,body:has(.os-win),body:has(.os-alert){height:auto!important;min-height:0!important;overflow:visible!important;margin:0;padding:0!important;background:#fff!important;color:#1A1716;color-scheme:light}
+*,*::before,*::after{animation:none!important;transition:none!important;text-shadow:none!important}
+body::before,body::after{display:none!important}
+.os-bar,.os-tbar,.nav,.spin__hero .spin__cta,.case-study__back,.case-study__nav,.cs-rail,.video-toggle,.back-link,.footer,.doc-win,#field,.pl-nav,.pl-dot{display:none!important}
+
+/* the static pages: out of the window */
+.os-win{width:auto;max-width:none;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.os-win>main,.os-win>.case-study,.os-win>.press-kit{margin:0;padding:0 16mm!important;border:0;background:none!important;box-shadow:none}
+.cs-layout{display:block!important}
+.container,.case-study__content{max-width:none!important;padding-left:0!important;padding-right:0!important}
+.press-kit h2{margin:7mm 0 3mm}
+.press-kit .subtitle{margin:2mm 0 6mm}
+.press-kit ul li{padding:1.2mm 0}
+.spin{padding:0 16mm!important}
+.btn{color:#1A1716!important}
+.stats{grid-template-columns:repeat(3,1fr)!important}
+.bio-section{padding:5mm;background:none!important;box-shadow:none!important}
+
+/* nothing cut in half */
+h1,h2,h3,h4,.section-code,.case-study__section-title,.bio-label{break-after:avoid}
+article,figure,img,svg,video,table,li,.stat,.case-study__meta,.pl-work li{break-inside:avoid}
+img,video{max-width:100%;max-height:200mm}
+p{orphans:3;widows:3}
+
+/* the desktop: the plain page that is under it, or the Simple view if that is open */
+html.os #plain{display:block}
+html.os body>*:not(#plain),html.os>#simple[hidden]{display:none!important}
+html:has(>#simple:not([hidden])) body{display:none}
+#simple{position:static!important;overflow:visible!important;background:none!important}
+#simple button.sb{display:none}
+.plain,#simple .sv{max-width:none!important;padding:0 16mm!important}
+#simple .plain{padding:0!important}
+.pl-how details::details-content{content-visibility:visible;block-size:auto}
+.pl-how summary{list-style:none}
+.pl-how summary::-webkit-details-marker{display:none}
+
+.pl-foot{margin-top:6mm}
+
+/* the seed: its body in the corner, its leaf over the margin line */
+.os-win>.case-study::after,.os-win>.press-kit::after,.plain:not(#simple *)::after,#simple .sv::after,.spin::after{content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 33 37' shape-rendering='crispEdges'%3E%3Cpath fill='%2300393B' d='M22 0h3v1h-3zM20 1h2v1h-2zM25 1h2v1h-2zM19 2h1v1h-1zM27 2h1v1h-1zM18 3h1v1h-1zM27 3h1v1h-1zM18 4h1v1h-1zM20 4h5v1h-5zM27 4h1v1h-1zM19 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM25 6h1v1h-1z'/%3E%3Cpath fill='%233FC2B5' d='M22 1h3v1h-3zM20 2h7v1h-7zM19 3h1v1h-1zM23 3h4v1h-4zM26 4h1v1h-1zM25 5h1v1h-1z'/%3E%3Cpath fill='%230B5A55' d='M20 3h3v1h-3zM19 4h1v1h-1zM25 4h1v1h-1zM19 6h1v1h-1zM18 7h1v1h-1zM18 8h1v1h-1z'/%3E%3Cpath fill='%231A1716' d='M16 9h4v1h-4zM14 10h2v1h-2zM20 10h1v1h-1zM12 11h2v1h-2zM20 11h1v1h-1zM10 12h2v1h-2zM21 12h1v1h-1zM9 13h1v1h-1zM21 13h1v1h-1zM8 14h1v1h-1zM22 14h1v1h-1zM7 15h1v1h-1zM23 15h1v1h-1zM6 16h1v1h-1zM24 16h1v1h-1zM5 17h1v1h-1zM9 17h4v1h-4zM18 17h4v1h-4zM25 17h2v1h-2zM4 18h1v1h-1zM8 18h3v1h-3zM13 18h1v1h-1zM17 18h3v1h-3zM22 18h1v1h-1zM27 18h1v1h-1zM4 19h1v1h-1zM8 19h3v1h-3zM13 19h1v1h-1zM17 19h3v1h-3zM22 19h1v1h-1zM27 19h1v1h-1zM4 20h1v1h-1zM8 20h3v1h-3zM13 20h1v1h-1zM17 20h3v1h-3zM22 20h1v1h-1zM27 20h1v1h-1zM4 21h1v1h-1zM8 21h1v1h-1zM13 21h1v1h-1zM17 21h1v1h-1zM22 21h1v1h-1zM27 21h1v1h-1zM4 22h1v1h-1zM8 22h1v1h-1zM13 22h1v1h-1zM17 22h1v1h-1zM22 22h1v1h-1zM27 22h1v1h-1zM4 23h1v1h-1zM9 23h4v1h-4zM18 23h4v1h-4zM27 23h1v1h-1zM4 24h1v1h-1zM27 24h1v1h-1zM4 25h1v1h-1zM27 25h3v1h-3zM3 26h2v1h-2zM15 26h2v1h-2zM30 26h1v1h-1zM2 27h1v1h-1zM31 27h1v1h-1zM1 28h1v1h-1zM31 28h2v1h-2zM0 29h2v1h-2zM32 29h1v1h-1zM0 30h1v1h-1zM31 30h2v1h-2zM0 31h2v1h-2zM25 31h2v1h-2zM31 31h1v1h-1zM0 32h2v1h-2zM6 32h2v1h-2zM24 32h1v1h-1zM27 32h5v1h-5zM0 33h1v1h-1zM2 33h4v1h-4zM8 33h2v1h-2zM22 33h2v1h-2zM31 33h1v1h-1zM0 34h1v1h-1zM10 34h12v1h-12zM31 34h1v1h-1zM1 35h1v1h-1zM11 35h1v1h-1zM20 35h1v1h-1zM30 35h1v1h-1zM2 36h9v1h-9zM21 36h9v1h-9z'/%3E%3Cpath fill='%23FF3333' d='M16 10h3v1h-3zM14 11h5v1h-5zM13 12h7v1h-7zM10 13h1v1h-1zM12 13h8v1h-8zM9 14h1v1h-1zM11 14h10v1h-10zM8 15h1v1h-1zM10 15h12v1h-12zM7 16h1v1h-1zM10 16h13v1h-13zM6 17h1v1h-1zM8 17h1v1h-1zM13 17h5v1h-5zM22 17h3v1h-3zM5 18h3v1h-3zM14 18h3v1h-3zM23 18h3v1h-3zM5 19h3v1h-3zM14 19h3v1h-3zM23 19h3v1h-3zM5 20h3v1h-3zM14 20h3v1h-3zM23 20h3v1h-3zM5 21h3v1h-3zM14 21h3v1h-3zM23 21h3v1h-3zM5 22h3v1h-3zM14 22h3v1h-3zM23 22h3v1h-3zM5 23h4v1h-4zM13 23h5v1h-5zM22 23h4v1h-4zM5 24h2v1h-2zM9 24h14v1h-14zM25 24h1v1h-1zM5 25h21v1h-21zM5 26h10v1h-10zM17 26h9v1h-9zM28 26h2v1h-2zM4 27h22v1h-22zM27 27h4v1h-4zM2 28h3v1h-3zM6 28h19v1h-19zM27 28h4v1h-4zM2 29h4v1h-4zM7 29h18v1h-18zM26 29h5v1h-5zM1 30h5v1h-5zM8 30h16v1h-16zM26 30h5v1h-5zM2 31h4v1h-4zM10 31h12v1h-12zM27 31h3v1h-3zM2 32h3v1h-3z'/%3E%3Cpath fill='%23B01E23' d='M19 10h1v1h-1zM19 11h1v1h-1zM20 12h1v1h-1zM20 13h1v1h-1zM21 14h1v1h-1zM22 15h1v1h-1zM23 16h1v1h-1zM26 18h1v1h-1zM26 19h1v1h-1zM26 20h1v1h-1zM26 21h1v1h-1zM26 22h1v1h-1zM26 23h1v1h-1zM26 24h1v1h-1zM26 25h1v1h-1zM26 26h1v1h-1zM26 27h1v1h-1zM5 28h1v1h-1zM25 28h2v1h-2zM6 29h1v1h-1zM25 29h1v1h-1zM31 29h1v1h-1zM6 30h2v1h-2zM24 30h2v1h-2zM6 31h4v1h-4zM22 31h3v1h-3zM30 31h1v1h-1zM5 32h1v1h-1zM8 32h16v1h-16zM10 33h12v1h-12z'/%3E%3Cpath fill='%23FF9A9A' d='M12 12h1v1h-1zM11 13h1v1h-1zM10 14h1v1h-1zM9 15h1v1h-1zM8 16h2v1h-2zM7 17h1v1h-1zM27 26h1v1h-1zM3 27h1v1h-1z'/%3E%3Cpath fill='%23ffffff' d='M11 18h2v1h-2zM20 18h2v1h-2zM11 19h2v1h-2zM20 19h2v1h-2zM11 20h2v1h-2zM20 20h2v1h-2zM9 21h4v1h-4zM18 21h4v1h-4zM9 22h4v1h-4zM18 22h4v1h-4z'/%3E%3Cpath fill='%23FF7A7A' d='M7 24h2v1h-2zM23 24h2v1h-2z'/%3E%3Cpath fill='%23965F34' d='M25 32h2v1h-2zM6 33h2v1h-2zM24 33h6v1h-6zM1 34h9v1h-9zM22 34h9v1h-9zM4 35h4v1h-4zM24 35h4v1h-4z'/%3E%3Cpath fill='%23CF9A62' d='M1 33h1v1h-1zM30 33h1v1h-1z'/%3E%3Cpath fill='%232B1B10' d='M2 35h2v1h-2zM8 35h3v1h-3zM21 35h3v1h-3zM28 35h2v1h-2z'/%3E%3C/svg%3E");display:block;width:10mm;height:11.2mm;margin:9mm -3.3mm 0 auto;break-inside:avoid;break-before:avoid}

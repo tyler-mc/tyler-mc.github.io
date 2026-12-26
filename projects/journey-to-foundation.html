@@ -3,6 +3,28 @@
 
 <head>
     <meta charset="UTF-8">
+<!--
+                         _
+                     .-'' '.
+                    (   __.'
+                     \ '
+                    _/
+                  .'  '.
+                .'      '.
+              .'          '.
+            .'              '.
+           /   ____    ____   \
+          |   |    |  |    |   |
+          |   | [] |  | [] |   |
+          |   |____|  |____|   |
+         .|                    |.
+       .' |         __         | '.
+      (   |                    |   )
+       '.  \                  /  .'
+      .-'''-'._            _.'-'''-.
+     (         )''''''''''(         )
+      '-------'            '-------'
+-->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <!-- Primary Meta Tags -->
@@ -63,14 +85,15 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;1,400&family=Tiny5&display=swap">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="../styles.css?v=886f7a89">
-    <link rel="stylesheet" href="../os-page.css?v=a5ed019d">
+    <link rel="stylesheet" href="../styles.css?v=2c15bf0a">
+    <link rel="stylesheet" href="../os-page.css?v=1cab6bb4">
 
     <!-- Favicon -->
     <link rel="icon" href="../favicon.ico" sizes="any">
     <link rel="icon" href="../images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
     <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/projects/*"},"eagerness":"moderate"}]}</script>
+  <link rel="stylesheet" href="../print.css?v=6937ae47" media="print">
 </head>
 
 <body>
@@ -182,7 +205,7 @@
                 <p>By using the body as a controller, our intent was to make those moments engaging and active. NPCs see
                     you and what you are doing, not just respond to the choice you select. We wanted to put people in
                     situations and lower the need for menu selections.</p>
-                <figure class="dg" role="group" aria-label="Diagram comparing waiting and menus with participatory drama">
+                <figure class="dg" role="group" aria-label="Diagram comparing waiting and menus with participatory drama" data-play="drama">
                     <div class="dg__frame">
                         <svg class="dg__wide" viewBox="0 0 720 376" role="img" aria-label="Two sequence charts between an NPC and you. The problem: an NPC talks, you stand and wait, then you pick from a menu. The intent, participatory drama: an NPC sees you and what you are doing, you respond with your body, and the moment stays engaging and active.">
                             <defs><marker id="jf-w-a" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path class="ink-fill" d="M0 1L12 6L0 11Z"/></marker><marker id="jf-w-t" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ink-fill" d="M0 1L12 6L0 11Z"/></marker><marker id="jf-w-r" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path class="red-fill" d="M0 1L12 6L0 11Z"/></marker></defs>
@@ -193,16 +216,16 @@
                             <path class="ink-dash" d="M216 62V322"/>
                             <rect class="paper" x="50" y="84" width="12" height="160"/>
                             <rect class="tint" x="210" y="84" width="12" height="160"/><rect class="ink-thin" x="210" y="84" width="12" height="160"/>
-                            <path class="ink-thin" d="M62 110H208" marker-end="url(#jf-w-t)"/>
-                            <path class="ink-thin" d="M62 150H208" marker-end="url(#jf-w-t)"/>
-                            <path class="ink-thin" d="M62 190H208" marker-end="url(#jf-w-t)"/>
-                            <path class="ink-thin" d="M62 230H208" marker-end="url(#jf-w-t)"/>
+                            <path class="ink-thin mv-talk" d="M62 110H208" marker-end="url(#jf-w-t)"/>
+                            <path class="ink-thin mv-talk" d="M62 150H208" marker-end="url(#jf-w-t)"/>
+                            <path class="ink-thin mv-talk" d="M62 190H208" marker-end="url(#jf-w-t)"/>
+                            <path class="ink-thin mv-talk" d="M62 230H208" marker-end="url(#jf-w-t)"/>
                             <text x="136" y="102" text-anchor="middle">An NPC talks</text>
-                            <path class="ink-thin" d="M230 84H238V244H230"/>
+                            <path class="ink-thin mv-wait" d="M230 84H238V244H230"/>
                             <text class="t-b" x="246" y="160">You stand</text><text class="t-b" x="246" y="178">and wait</text>
-                            <rect class="paper" x="230" y="262" width="44" height="40"/><path class="ink-thin" d="M238 273H266M238 282H266M238 291H266"/>
-                            <text x="136" y="272" text-anchor="middle">You pick</text><text x="136" y="289" text-anchor="middle">from a menu</text>
-                            <path class="ink" d="M216 300H58" marker-end="url(#jf-w-a)"/>
+                            <rect class="paper mv-menu" x="230" y="262" width="44" height="40"/><path class="ink-thin mv-menu" d="M238 273H266M238 282H266M238 291H266"/>
+                            <text class="mv-menu" x="136" y="272" text-anchor="middle">You pick</text><text class="mv-menu" x="136" y="289" text-anchor="middle">from a menu</text>
+                            <path class="ink mv-pick" d="M216 300H58" marker-end="url(#jf-w-a)"/>
                             <text class="t-muted" x="8" y="350">In VR, doing nothing while waiting</text>
                             <text class="t-muted" x="8" y="367">for people to finish talking.</text>
                             <path class="ink-thin" d="M362 8V368"/>
@@ -212,11 +235,11 @@
                             <rect class="paper" x="556" y="34" width="72" height="28"/><text x="592" y="53" text-anchor="middle">You</text>
                             <path class="ink-dash" d="M592 62V322"/>
                             <rect class="paper" x="426" y="84" width="12" height="216"/>
-                            <rect class="red-fill" x="586" y="84" width="12" height="216"/>
+                            <rect class="red-fill mv-alive" x="586" y="84" width="12" height="216"/>
                             <text x="512" y="102" text-anchor="middle">An NPC sees</text><text x="512" y="119" text-anchor="middle">you and what</text><text x="512" y="136" text-anchor="middle">you are doing</text>
-                            <path class="ink-dash" d="M438 150H584" marker-end="url(#jf-w-a)"/>
-                            <text class="t-red t-b" x="512" y="196" text-anchor="middle">You respond</text><text class="t-red t-b" x="512" y="212" text-anchor="middle">with your body</text>
-                            <path class="red" d="M586 226H441" marker-end="url(#jf-w-r)"/>
+                            <path class="ink-dash mv-see" d="M438 150H584" marker-end="url(#jf-w-a)"/>
+                            <text class="t-red t-b mv-reply-text" x="512" y="196" text-anchor="middle">You respond</text><text class="t-red t-b mv-reply-text" x="512" y="212" text-anchor="middle">with your body</text>
+                            <path class="red mv-reply" d="M586 226H441" marker-end="url(#jf-w-r)"/>
                             <path class="ink-thin" d="M606 84H614V300H606"/>
                             <text class="t-b" x="622" y="170">The moment</text>
                             <text class="t-b" x="622" y="188">stays</text>
@@ -225,7 +248,7 @@
                             <text class="t-muted" x="384" y="350">The body is the controller, with</text>
                             <text class="t-muted" x="384" y="367">less need for menu selections.</text>
                         </svg>
-                        <svg class="dg__narrow" viewBox="0 0 330 786" role="img" aria-label="Two sequence charts between an NPC and you. The problem: an NPC talks, you stand and wait, then you pick from a menu. The intent, participatory drama: an NPC sees you and what you are doing, you respond with your body, and the moment stays engaging and active.">
+                        <svg class="dg__narrow" viewBox="0 0 330 816" role="img" aria-label="Two sequence charts between an NPC and you. The problem: an NPC talks, you stand and wait, then you pick from a menu. The intent, participatory drama: an NPC sees you and what you are doing, you respond with your body, and the moment stays engaging and active.">
                             <defs><marker id="jf-n-a" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path class="ink-fill" d="M0 1L12 6L0 11Z"/></marker><marker id="jf-n-t" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ink-fill" d="M0 1L12 6L0 11Z"/></marker><marker id="jf-n-r" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path class="red-fill" d="M0 1L12 6L0 11Z"/></marker></defs>
                             <text class="t-b" x="8" y="20">The problem: standing around</text>
                             <rect class="paper" x="14" y="34" width="72" height="28"/><text x="50" y="53" text-anchor="middle">NPC</text>
@@ -234,16 +257,16 @@
                             <path class="ink-dash" d="M200 62V322"/>
                             <rect class="paper" x="44" y="84" width="12" height="160"/>
                             <rect class="tint" x="194" y="84" width="12" height="160"/><rect class="ink-thin" x="194" y="84" width="12" height="160"/>
-                            <path class="ink-thin" d="M56 110H192" marker-end="url(#jf-n-t)"/>
-                            <path class="ink-thin" d="M56 150H192" marker-end="url(#jf-n-t)"/>
-                            <path class="ink-thin" d="M56 190H192" marker-end="url(#jf-n-t)"/>
-                            <path class="ink-thin" d="M56 230H192" marker-end="url(#jf-n-t)"/>
+                            <path class="ink-thin mv-talk" d="M56 110H192" marker-end="url(#jf-n-t)"/>
+                            <path class="ink-thin mv-talk" d="M56 150H192" marker-end="url(#jf-n-t)"/>
+                            <path class="ink-thin mv-talk" d="M56 190H192" marker-end="url(#jf-n-t)"/>
+                            <path class="ink-thin mv-talk" d="M56 230H192" marker-end="url(#jf-n-t)"/>
                             <text x="125" y="102" text-anchor="middle">An NPC talks</text>
-                            <path class="ink-thin" d="M214 84H222V244H214"/>
+                            <path class="ink-thin mv-wait" d="M214 84H222V244H214"/>
                             <text class="t-b" x="230" y="160">You stand</text><text class="t-b" x="230" y="178">and wait</text>
-                            <rect class="paper" x="214" y="262" width="44" height="40"/><path class="ink-thin" d="M222 273H250M222 282H250M222 291H250"/>
-                            <text x="125" y="272" text-anchor="middle">You pick</text><text x="125" y="289" text-anchor="middle">from a menu</text>
-                            <path class="ink" d="M200 300H52" marker-end="url(#jf-n-a)"/>
+                            <rect class="paper mv-menu" x="214" y="262" width="44" height="40"/><path class="ink-thin mv-menu" d="M222 273H250M222 282H250M222 291H250"/>
+                            <text class="mv-menu" x="125" y="272" text-anchor="middle">You pick</text><text class="mv-menu" x="125" y="289" text-anchor="middle">from a menu</text>
+                            <path class="ink mv-pick" d="M200 300H52" marker-end="url(#jf-n-a)"/>
                             <text class="t-muted" x="8" y="350">In VR, doing nothing while</text>
                             <text class="t-muted" x="8" y="367">waiting for people to</text>
                             <text class="t-muted" x="8" y="384">finish talking.</text>
@@ -254,13 +277,13 @@
                             <rect class="paper" x="164" y="456" width="72" height="28"/><text x="200" y="475" text-anchor="middle">You</text>
                             <path class="ink-dash" d="M200 484V744"/>
                             <rect class="paper" x="44" y="506" width="12" height="216"/>
-                            <rect class="red-fill" x="194" y="506" width="12" height="216"/>
+                            <rect class="red-fill mv-alive" x="194" y="506" width="12" height="216"/>
                             <text x="125" y="524" text-anchor="middle">An NPC sees</text>
                             <text x="125" y="541" text-anchor="middle">you and what</text>
                             <text x="125" y="558" text-anchor="middle">you are doing</text>
-                            <path class="ink-dash" d="M56 572H192" marker-end="url(#jf-n-a)"/>
-                            <text class="t-red t-b" x="125" y="626" text-anchor="middle">You respond</text><text class="t-red t-b" x="125" y="643" text-anchor="middle">with your body</text>
-                            <path class="red" d="M194 658H59" marker-end="url(#jf-n-r)"/>
+                            <path class="ink-dash mv-see" d="M56 572H192" marker-end="url(#jf-n-a)"/>
+                            <text class="t-red t-b mv-reply-text" x="125" y="626" text-anchor="middle">You respond</text><text class="t-red t-b mv-reply-text" x="125" y="643" text-anchor="middle">with your body</text>
+                            <path class="red mv-reply" d="M194 658H59" marker-end="url(#jf-n-r)"/>
                             <path class="ink-thin" d="M214 506H222V722H214"/>
                             <text class="t-b" x="230" y="592">The moment</text>
                             <text class="t-b" x="230" y="610">stays</text>
@@ -335,7 +358,7 @@
                 <span class="case-study__nav-label">← Previous</span>
                 <span class="case-study__nav-title">Pistol Whip</span>
             </a>
-            <a href="proximity.html" class="case-study__nav-link case-study__nav-link--next">
+            <a href="proximity.html" class="case-study__nav-link case-study__nav-link--next" data-art="../images/Proximity_Banner.webp" data-acc="#0F766E" data-ink="#fff">
                 <span class="case-study__nav-label">Next →</span>
                 <span class="case-study__nav-title">Proximity</span>
             </a>
@@ -351,11 +374,18 @@
 
     <script defer src='https://static.cloudflareinsights.com/beacon.min.js'
         data-cf-beacon='{"token": "8af1412ed9cb4f27834e75b58be35c0e"}'></script>
-    <script src="../page.js?v=45229199" defer></script>
+    <script src="../diagrams.js?v=40ca0df5" defer></script>
+    <script src="../page.js?v=3ff4ba94" defer></script>
   <!-- os:analytics -->
   <script src="../analytics.js?v=9a499a5d"></script>
   <script defer src="https://cloud.umami.is/script.js" data-website-id="0f6eb15d-dcd5-46dd-8fc6-24269aaa06a9" data-domains="jtylermc.ca,www.jtylermc.ca" data-do-not-track="true" data-exclude-hash="true"></script>
   <!-- /os:analytics -->
+  <!-- os:discover -->
+  <script src="../discover/finds.js?v=573194b4" defer></script>
+  <script src="../discover/everywhere.js?v=9c248841" defer></script>
+  <script src="../discover/critters.js?v=32fce47d" defer></script>
+  <script src="../discover/critters/journey-to-foundation.js?v=d4a89ed7" defer></script>
+  <!-- /os:discover -->
 </body>
 
 </html>

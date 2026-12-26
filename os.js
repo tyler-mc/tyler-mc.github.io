@@ -12,6 +12,8 @@ const INK='#1A1716', RED='#FF3333';
 const desk=$('#desk');
 const B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 const B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21];
+/* hooks for the discovery modules (discover/README.md): emit() tells them what happened; a handler that returns true has taken the event over, and emit returns true */
+const HOOK={},emit=(n,d)=>{let took=false;for(const f of [...(HOOK[n]||[])])try{if(f(d)===true)took=true}catch(err){console.error(err)}return took};
 const store={get(k){try{return sessionStorage.getItem(k)}catch(_){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(_){}}};
 let rs=11;const rnd=()=>(rs=(rs*16807)%2147483647)/2147483647;
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -363,10 +365,10 @@ function clampWin(el){
   x=Math.min(Math.max(x,8),Math.max(8,dw-w-8));y=Math.min(Math.max(y,16),Math.max(16,dh-60));
   el.style.left=x+'px';el.style.top=y+'px';
 }
-/* Mac zoom rects: integer-stepped outlines, 6 frames */
-function zoomRects(a,b,done){
+/* Mac zoom rects: integer-stepped outlines, 6 frames (fewer for the quicker ways: closing, and phones) */
+function zoomRects(a,b,done,{N=6,STEP=30,GAP=20}={}){
   if(reduce||!a){done&&done();return}
-  const N=6,STEP=30,GAP=20;let fin=0;
+  let fin=0;
   for(let j=0;j<3;j++){const d=document.createElement('div');d.className='zr';d.style.visibility='hidden';document.body.appendChild(d);let i=0;
     const st=()=>{if(i>N){d.remove();if(++fin===3&&done)done();return}const t=i/N,e=1-(1-t)*(1-t);
       Object.assign(d.style,{visibility:'visible',left:Math.round(a.left+(b.left-a.left)*e)+'px',top:Math.round(a.top+(b.top-a.top)*e)+'px',width:Math.round(a.width+(b.width-a.width)*e)+'px',height:Math.round(a.height+(b.height-a.height)*e)+'px'});i++;setTimeout(st,STEP)};
@@ -375,8 +377,10 @@ function zoomRects(a,b,done){
 function openWin(id,src){
   if(!WIN[id]){if(PB[id])projWin(PB[id]);else return}
   const w=WIN[id],el=w.el;
-  if(el.classList.contains('shaded'))shade(id,false);
+  if(el._shf)el._shf();
+  if(el.classList.contains('shaded'))shade(id,false,true);
   if(w.open){if(w.min)restoreWin(id,src);else focusWin(id,{bump:true});return}
+  helloAway();
   w.open=true;w.opener=src&&src.focus?src:null;el.hidden=false;order.push(id);clampWin(el);
   TK.open(PB[id]?'/projects/'+PB[id].slug+'.html':'/os/'+id,w.title,id,viaOf(src));
   if(id==='trash')TK.discover('trash-open',{},'crash_trash_open');
@@ -385,20 +389,31 @@ function openWin(id,src){
   const r=src&&src.getBoundingClientRect?src.getBoundingClientRect():src;
   /* a window still zooming when a later one has opened (Read Me on a deep link) stays behind it */
   const shown=()=>{if(!w.open||(topId&&topId!==id&&WIN[topId]&&+WIN[topId].el.style.zIndex>+el.style.zIndex))return;focusWin(id,{bump:true});mascotWelcome(id)};
-  if(r&&!reduce&&!isMobile()){el.style.visibility='hidden';topId=id;renderStrip();
-    zoomRects(r,el.getBoundingClientRect(),()=>{if(w.open&&w.onshown)w.onshown(el);el.style.visibility='';shown()})}
+  if(r&&!reduce){el.style.visibility='hidden';topId=id;renderStrip();
+    zoomRects(r,el.getBoundingClientRect(),()=>{if(w.open&&w.onshown)w.onshown(el);el.style.visibility='';shown()},isMobile()?{N:4,STEP:25,GAP:15}:undefined)}
   else{if(w.onshown)w.onshown(el);shown()}
-  updInd();
+  updInd();emit('window:open',{id,el});
 }
 /* the front-most window that is open and not minimized */
 function nextWin(){let next=null,z=-1;for(const k in WIN){const o=WIN[k];if(o.open&&!o.min&&+o.el.style.zIndex>z){z=+o.el.style.zIndex;next=k}}return next}
+/* the picture a closing window shrinks back into: what opened it, else its desktop icon, else (a case study) the Work folder */
+function homeRect(w){
+  const seen=e=>{if(!e||!e.isConnected)return null;const r=($('.ic',e)||e).getBoundingClientRect();return r.width&&r.bottom>0&&r.top<innerHeight?r:null};
+  return seen(w.opener)||seen($(w.id==='game'?'#ic-wake':`#icons [data-open="${w.id}"]`))||(PB[w.id]?seen($('#icons [data-open="work"]')):null);
+}
+let restarting=false;
 function closeWin(id){
   const w=WIN[id];if(!w||!w.open||w.keep)return;
+  /* not when the whole system is going down (Restart, Try again) */
+  const from=reduce||w.min||restarting||document.getElementById('vxlock')?null:w.el.getBoundingClientRect();
   w.open=false;w.min=false;w.el.hidden=true;if(w.onclose)w.onclose(w.el);w.el.classList.remove('focused');order.splice(order.indexOf(id),1);
   const next=nextWin();
   topId=null;
   if(next)focusWin(next);else if(w.opener&&document.contains(w.opener))w.opener.focus({preventScroll:true});
-  renderStrip();updInd();
+  renderStrip();updInd();helloAway();
+  /* the window is gone at once; three outlines shrink back to where it came from, in about 120 ms */
+  const to=from&&from.width&&homeRect(w);if(to)zoomRects(from,to,null,isMobile()?{N:3,STEP:25,GAP:15}:{N:3,STEP:24,GAP:12});
+  emit('window:close',{id,el:w.el});
 }
 /* a kept window (noClose) can only be closed after this */
 function releaseWin(id){const w=WIN[id];if(!w)return;w.keep=false;w.el.classList.remove('noclose')}
@@ -411,25 +426,42 @@ function minimizeWin(id){
   /* the outlines fly to its strip tab; with the strip collapsed, to its desktop icon (or the one that opened it), else the strip's grip */
   const vis=e=>e&&document.contains(e)&&e.getBoundingClientRect().width>0,to=[$(`.stab[data-id="${id}"]`),id==='game'&&$('#ic-wake .ic'),w.opener,$('#sgrip')].find(vis);
   if(to&&!isMobile())zoomRects(a,to.getBoundingClientRect());
+  emit('window:min',{id,el:w.el});
 }
 function restoreWin(id,src){
   const w=WIN[id];if(!w||!w.min)return;
   w.min=false;w.el.hidden=false;clampWin(w.el);w.el.style.zIndex=++Z;if(w.onrestore)w.onrestore(w.el);
   const r=src&&src.getBoundingClientRect?src.getBoundingClientRect():null;
-  if(r&&!isMobile())zoomRects(r,w.el.getBoundingClientRect());
-  focusWin(id,{bump:true});
+  /* outlines first, the window once they arrive */
+  if(r&&!reduce&&!isMobile()){w.el.style.visibility='hidden';focusWin(id);
+    zoomRects(r,w.el.getBoundingClientRect(),()=>{w.el.style.visibility='';if(topId===id)focusWin(id,{bump:true})})}
+  else focusWin(id,{bump:true});
+  emit('window:restore',{id,el:w.el});
 }
 function zoomWin(id){
-  const el=WIN[id].el;if(isMobile()||el.classList.contains('norz'))return;
-  const a=el.getBoundingClientRect();
-  if(el.dataset.prev){const p=JSON.parse(el.dataset.prev);Object.assign(el.style,p);delete el.dataset.prev}
-  else{el.dataset.prev=JSON.stringify({left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height});
-    Object.assign(el.style,{left:'16px',top:'24px',width:(desk.clientWidth-160)+'px',height:(desk.clientHeight-104)+'px'})}
-  zoomRects(a,el.getBoundingClientRect());thunk(el);
+  const el=WIN[id].el;if(isMobile()||el.classList.contains('norz')||el._zooming)return;
+  if(el._shf)el._shf();
+  const a=el.getBoundingClientRect(),was={left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height};let to;
+  if(el.dataset.prev){to=JSON.parse(el.dataset.prev);delete el.dataset.prev}
+  else{el.dataset.prev=JSON.stringify(was);to={left:'16px',top:'24px',width:(desk.clientWidth-160)+'px',height:(desk.clientHeight-104)+'px'}}
+  if(reduce){Object.assign(el.style,to);return}
+  /* measure where it is going, then stay put until the outlines have got there */
+  Object.assign(el.style,to);const b=el.getBoundingClientRect();Object.assign(el.style,was);
+  el._zooming=1;zoomRects(a,b,()=>{el._zooming=0;Object.assign(el.style,to);thunk(el)});
 }
-function shade(id,force){
-  const w=WIN[id],el=w.el;if(el.classList.contains('norz')&&force!==false)return;const on=force??!el.classList.contains('shaded');
-  el.classList.toggle('shaded',on);const sbt=$('[data-act=shade]',el);if(sbt)sbt.setAttribute('aria-expanded',String(!on));renderStrip();
+/* window shade: the height goes in two steps and lands on the third */
+function shade(id,force,now){
+  const w=WIN[id],el=w.el;if(el.classList.contains('norz')&&force!==false)return;
+  if(el._shf)el._shf();
+  const was=el.classList.contains('shaded'),on=force??!was;
+  const set=()=>{el.classList.toggle('shaded',on);const sbt=$('[data-act=shade]',el);if(sbt)sbt.setAttribute('aria-expanded',String(!on));renderStrip()};
+  if(on===was||reduce||now||el.hidden||isMobile()){set();return}
+  const h0=el.offsetHeight,css=el.style.height,wf=$('.wf',el);
+  el.classList.toggle('shaded',on);const h1=el.offsetHeight;
+  el.classList.remove('shaded');wf.style.overflow='hidden';
+  let i=0,t=0;const end=()=>{clearTimeout(t);el._shf=null;el.style.height=css;wf.style.overflow='';set()};
+  const step=()=>{if(++i>2){end();return}el.style.height=Math.round(h0+(h1-h0)*i/3)+'px';t=setTimeout(step,40)};
+  el._shf=end;step();
 }
 function wire(w){
   const el=w.el,id=w.id;
@@ -444,10 +476,10 @@ function wire(w){
     if(e.button!==0||e.target.closest('button')||isMobile())return;
     e.preventDefault();tb.setPointerCapture(e.pointerId);el.classList.add('pressing');
     const sx=e.clientX,sy=e.clientY,ox=parseFloat(el.style.left),oy=parseFloat(el.style.top);let moved=false;
-    const mv=ev=>{const dx=Math.round(ev.clientX-sx),dy=Math.round(ev.clientY-sy);if(!moved&&Math.hypot(dx,dy)<3)return;moved=true;el.classList.add('dragging');
+    const mv=ev=>{const dx=Math.round(ev.clientX-sx),dy=Math.round(ev.clientY-sy);if(!moved&&Math.hypot(dx,dy)<3)return;if(!moved)emit('window:drag',{id,el,x:ox,y:oy});moved=true;el.classList.add('dragging');
       const dw=desk.clientWidth,dh=desk.clientHeight,ww=el.offsetWidth;
       el.style.left=Math.round(Math.min(Math.max(ox+dx,-ww+96),dw-96))+'px';el.style.top=Math.round(Math.min(Math.max(oy+dy,8),dh-32))+'px';delete el.dataset.prev};
-    const up=()=>{tb.removeEventListener('pointermove',mv);tb.removeEventListener('pointerup',up);tb.removeEventListener('pointercancel',up);el.classList.remove('pressing','dragging')};
+    const up=()=>{tb.removeEventListener('pointermove',mv);tb.removeEventListener('pointerup',up);tb.removeEventListener('pointercancel',up);el.classList.remove('pressing','dragging');if(moved)emit('window:drop',{id,el})};
     tb.addEventListener('pointermove',mv);tb.addEventListener('pointerup',up);tb.addEventListener('pointercancel',up);
   });
   $$('.grow,.rz',el).forEach(g=>{const dir=g.dataset.d||'br';
@@ -464,8 +496,37 @@ function wire(w){
 }
 
 /* ================= control strip + indicators ================= */
+/* ================= phones: a window covers the screen, so the system Back gesture closes the front one =================
+   One history entry per window on screen, all at the same address (hash routes are untouched); each carries its depth.
+   An entry with no depth is a hash typed into the address bar: it is stamped and left to the router. */
+let hDepth=0,hWait=false,hQueued=false,hashQuiet=0;
+const onScreen=()=>order.filter(k=>!WIN[k].min).length;
+function histSync(){
+  if(hQueued)return;hQueued=true;
+  queueMicrotask(()=>{hQueued=false;if(hWait||!isMobile())return;const n=onScreen();
+    while(hDepth<n)history.pushState({tos:++hDepth},'');
+    if(n<hDepth){hWait=true;history.go(n-hDepth)}});   /* closed by the Back button on screen: drop its entry too */
+}
+/* a reload with windows open: they are gone, so step back over their entries, or each would cost a Back press that does nothing */
+{const d=history.state&&history.state.tos;
+  if(d>0&&isMobile()){hWait=true;history.go(-d);setTimeout(()=>{if(!hWait||hDepth)return;hWait=false;history.replaceState({tos:0},'');histSync()},600)}
+  else history.replaceState({tos:0},'')}
+const hushHash=()=>{clearTimeout(hashQuiet);hashQuiet=setTimeout(()=>{hashQuiet=0},80)};
+addEventListener('popstate',e=>{
+  const st=e.state;
+  if(!st||typeof st.tos!=='number'){history.replaceState({tos:hDepth},'');return}
+  hDepth=st.tos;
+  if(hWait){hWait=false;hushHash();histSync();return}
+  if(!isMobile())return;
+  if(!sv.hidden){hushHash();closeSimple();histSync();return}
+  let n=onScreen();if(n<=hDepth)return;
+  hushHash();   /* this Back is spent on a window: the hash in that entry must not open anything */
+  while(n>hDepth){const id=nextWin();if(!id)break;if(WIN[id].keep)minimizeWin(id);else closeWin(id);if(onScreen()===n)break;n=onScreen()}
+  histSync();
+});
 function renderStrip(){
-  syncWakeMenu();vidAll();
+  syncWakeMenu();vidAll();histSync();
+  document.documentElement.classList.toggle('phw',onScreen()>0);
   $('#stabs').innerHTML=order.map(id=>{const w=WIN[id];return `<button class="stab bev${id===topId?' on':''}${w.el.classList.contains('shaded')?' shaded':''}${w.min?' min':''}" data-id="${id}" style="--a:${w.acc};--ai:${w.ink}" aria-pressed="${id===topId}"><i class="sw"></i><span class="stt">${esc(w.title)}</span></button>`}).join('');
 }
 $('#stabs').addEventListener('click',e=>{const b=e.target.closest('.stab');if(!b)return;const id=b.dataset.id;if(WIN[id].min){restoreWin(id,b);return}if(WIN[id].el.classList.contains('shaded'))shade(id,false);focusWin(id,{bump:true});WIN[id].el.focus({preventScroll:true})});
@@ -574,18 +635,22 @@ function ditherIn(el){
   const body=$('.wbody',el);
   $$('img',body).forEach(img=>{
     if(img.closest('.art'))return;
+    /* a hero whose picture is still on its way is drawn from the card's copy (_proxy), and held until its own arrives */
+    const from=img._proxy||img;img._proxy=null;
     const go=()=>{
-      if(!img.isConnected||!img.naturalWidth||img.clientWidth<8||img.clientHeight<8)return;
+      if(!img.isConnected||!from.naturalWidth||img.clientWidth<8||img.clientHeight<8)return;
       if(img._dz){clearTimeout(img._dz._t);clearTimeout(img._dz._t2);img._dz.remove();dzs.delete(img._dz)}
-      const nw=img.naturalWidth,nh=img.naturalHeight,cw=Math.ceil(img.clientWidth/2),ch=Math.ceil(img.clientHeight/2);
+      const nw=from.naturalWidth,nh=from.naturalHeight,cw=Math.ceil(img.clientWidth/2),ch=Math.ceil(img.clientHeight/2);
       const cv=document.createElement('canvas');cv.className='dz2';cv.setAttribute('aria-hidden','true');cv.width=cw;cv.height=ch;
       const x=cv.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='low';
-      if(getComputedStyle(img).objectFit==='cover'){const s=Math.max(cw/nw,ch/nh),sw=cw/s,sh=ch/s;x.drawImage(img,(nw-sw)/2,(nh-sh)/2,sw,sh,0,0,cw,ch)}else x.drawImage(img,0,0,cw,ch);
-      cv.style.clipPath=getComputedStyle(img).clipPath;cv._img=img;cv._lv=16;img._dz=cv;dzs.add(cv);
+      const st=getComputedStyle(img);
+      if(st.objectFit==='cover'){const s=Math.max(cw/nw,ch/nh),sw=cw/s,sh=ch/s,[px,py]=st.objectPosition.split(' ').map(v=>v.endsWith('%')?parseFloat(v)/100:.5);x.drawImage(from,(nw-sw)*px,(nh-sh)*py,sw,sh,0,0,cw,ch)}else x.drawImage(from,0,0,cw,ch);
+      cv.style.clipPath=st.clipPath;cv._img=img;cv._lv=16;img._dz=cv;dzs.add(cv);
       (img.offsetParent||body).appendChild(cv);dzPlace(cv);
-      cv._t=setTimeout(()=>{dissolve(cv,0,220);cv._t2=setTimeout(()=>{cv.remove();dzs.delete(cv);img._dz=null},250)},280);
+      const out=()=>{cv._t=setTimeout(()=>{dissolve(cv,0,220);cv._t2=setTimeout(()=>{cv.remove();dzs.delete(cv);img._dz=null},250)},280)};
+      if(img._hold){}else if(img.complete)out();else{img.addEventListener('load',out,{once:true});img.addEventListener('error',out,{once:true})}
       if(!dzRaf)dzRaf=requestAnimationFrame(dzLoop)};
-    if(img.complete&&img.naturalWidth)go();else img.addEventListener('load',go,{once:true});
+    if(from.complete&&from.naturalWidth)go();else from.addEventListener('load',go,{once:true});
   });
 }
 /* ================= D5: Trash holds the Unreleased program ================= */
@@ -640,26 +705,27 @@ function runUnr(el){
 /* ================= D5: About with the full distill ================= */
 function initDistill(el){
   const card=$('#glass',el),toggle=$('#pbtn',el);if(!card)return;
-  const DWELL=0,FADE=1500,ps=$$('.abp',card);
+  const REST=1200,FADE=1500,ps=$$('.abp',card);
   const ann=document.createElement('p');ann.className='vh';ann.setAttribute('aria-live','polite');card.appendChild(ann);
-  let fadeT=null,poemT=null,active=false,mode=null,poem=null,clones=[],run=0;
+  let fadeT=null,poemT=null,restT=0,held=false,active=false,mode=null,poem=null,clones=[],run=0;
   function lines(){const L={};$$('.kw',card).forEach(k=>{(L[k.dataset.line]=L[k.dataset.line]||[]).push(k)});
     return Object.keys(L).sort().map(n=>{let text='';const pieces=L[n].map(kw=>{let piece=kw.textContent.replace(/\s+/g,' ');if(!text||text.endsWith(' '))piece=piece.replace(/^ /,'');const start=text.length;text+=piece;return {kw,piece,start}});return {text:text.trim(),pieces}})}
   function start(m){
     if(active||fadeT||poemT)return;mode=m;TK.discover('distill-'+m);if(toggle)toggle.setAttribute('aria-pressed','true');
-    const delay=m==='hover'?DWELL:0,len=reduce?0:(m==='hover'?FADE:900);
-    fadeT=setTimeout(()=>{fadeT=null;card.classList.add('text-fading');poemT=setTimeout(()=>{poemT=null;active=true;card.classList.add('keywords-activated');toPoem()},len)},delay);
+    const len=reduce?0:(m==='hover'?FADE:900);
+    fadeT=setTimeout(()=>{fadeT=null;card.classList.add('text-fading');poemT=setTimeout(()=>{poemT=null;active=true;card.classList.add('keywords-activated');toPoem()},len)},0);
   }
   function reset(){
     run++;clearTimeout(fadeT);clearTimeout(poemT);fadeT=poemT=null;mode=null;if(toggle)toggle.setAttribute('aria-pressed','false');
     card.classList.remove('text-fading','keywords-activated','keywords-poem');card.style.height='';card.style.minHeight='';
-    clones.forEach(c=>c.remove());clones=[];if(poem){poem.remove();poem=null}
+    clones.forEach(c=>c.remove());clones=[];if(poem){emit('about:reset',{card,poem});poem.remove();poem=null}
     ps.forEach(p=>{p.style.display='';p.style.visibility=''});$$('.kw',card).forEach(k=>k.style.visibility='');ann.textContent='';active=false;
   }
-  card.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')start('hover')});
-  card.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&mode==='hover')reset()});
+  const rest=e=>{if(e.pointerType==='touch'||held)return;clearTimeout(restT);restT=setTimeout(()=>start('hover'),REST)};
+  card.addEventListener('pointerenter',rest);card.addEventListener('pointermove',rest);
+  card.addEventListener('pointerleave',e=>{if(e.pointerType==='touch')return;clearTimeout(restT);held=false;if(mode==='hover')reset()});
   card.addEventListener('pointerup',e=>{if(e.pointerType!=='touch'||e.target.closest('.pbtn'))return;if(mode)reset();else start('toggle')});
-  if(toggle)toggle.addEventListener('click',()=>{if(mode==='toggle')reset();else{reset();start('toggle')}});
+  if(toggle)toggle.addEventListener('click',()=>{clearTimeout(restT);held=true;if(mode==='toggle')reset();else{reset();start('toggle')}});   /* once the button is used, resting does nothing until the pointer leaves */
   function toPoem(){
     TK.discover('distill-done');
     const my=run,L=lines(),cr=card.getBoundingClientRect();
@@ -668,7 +734,8 @@ function initDistill(el){
     L.forEach(l=>{const d=document.createElement('div');d.className='poem-line';d.textContent=l.text;poem.appendChild(d)});
     const s=L.map(l=>l.text).join(' ');ann.textContent=s.charAt(0).toUpperCase()+s.slice(1)+'.';
     ps.forEach(p=>p.style.visibility='hidden');card.appendChild(poem);
-    if(reduce){card.classList.add('keywords-poem');return}
+    const settled=()=>{card.classList.add('keywords-poem');emit('about:poem',{card,poem})};
+    if(reduce){settled();return}
     const els=[...poem.children];els.forEach(e=>e.style.animation='none');const rects=els.map(e=>e.getBoundingClientRect());poem.style.display='none';
     const fs=getComputedStyle(ps[0]).fontSize;
     const ms=document.createElement('span');ms.className='keyword-clone';ms.style.cssText='position:absolute;visibility:hidden;white-space:pre;font-size:'+fs;card.appendChild(ms);
@@ -676,9 +743,10 @@ function initDistill(el){
     L.forEach((line,i)=>{const lr=rects[i],left=cr.left+(cr.width-wOf(line.text))/2;
       line.pieces.forEach(({kw,piece,start})=>{const from=kw.getBoundingClientRect(),c=document.createElement('span');c.className='keyword-clone';c.setAttribute('aria-hidden','true');c.textContent=piece;
         c.style.cssText=`position:absolute;left:${from.left-cr.left}px;top:${from.top-cr.top}px;font-size:${fs};`;
+        c.style.transitionDelay=i*90+'ms';   /* line by line, so the flying fragments do not cross in one heap */
         c.dataset.left=`${left-cr.left+wOf(line.text.slice(0,start))}px`;c.dataset.top=`${lr.top-cr.top}px`;card.appendChild(c);clones.push(c);kw.style.visibility='hidden'})});
     ms.remove();
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{if(my!==run)return;clones.forEach(c=>{c.style.left=c.dataset.left;c.style.top=c.dataset.top});setTimeout(()=>{if(my===run)card.classList.add('keywords-poem')},550)}));
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{if(my!==run)return;clones.forEach(c=>{c.style.left=c.dataset.left;c.style.top=c.dataset.top});setTimeout(()=>{if(my===run)settled()},550+(L.length-1)*90)}));
   }
 }
 makeWin({id:'about',title:'About',x:300,y:56,w:640,grow:1,
@@ -715,7 +783,8 @@ function wireRw(el){
   const body=$('.wbody',el);
   const toId=h=>{const m=(h||'').match(/(?:^|\/)([\w-]+)\.html(?:#.*)?$/);return m&&SLUGID[m[1]]};
   el.addEventListener('click',e=>{const a=e.target.closest('a');if(!a||!el.contains(a)||!$('.rw',el).contains(a))return;const h=a.getAttribute('href')||'';
-    if(h.startsWith('#')){e.preventDefault();const t=$('[id="'+h.slice(1)+'"]',el);if(t)body.scrollTop=t.getBoundingClientRect().top-body.getBoundingClientRect().top+body.scrollTop-12;return}
+    if(h.startsWith('#')){e.preventDefault();const t=$('[id="'+h.slice(1)+'"]',el);if(t){body.scrollTop=t.getBoundingClientRect().top-body.getBoundingClientRect().top+body.scrollTop-12;
+      const nm=$('.cs-h2__num',t);if(nm){nm.classList.remove('lit');void nm.offsetWidth;nm.classList.add('lit');clearTimeout(nm._lt);nm._lt=setTimeout(()=>nm.classList.remove('lit'),800)}}return}
     if(e.metaKey||e.ctrlKey||e.shiftKey)return;
     const hm=h.match(/index\.html#([\w-]+)$/);if(hm){e.preventDefault();openHash(hm[1]);return}
     const id=toId(h);if(id){e.preventDefault();openWin(id,a);return}
@@ -728,9 +797,10 @@ function wireRw(el){
 /* a clip plays only while it is on screen in the front window (renderStrip re-checks whenever the front window changes) */
 function vidPlay(v){const w=v.closest('.win'),go=v._seen&&!v._off&&!!w&&w.id==='w-'+topId;if(go){if(v.paused)v.play().catch(()=>{})}else if(!v.paused)v.pause()}
 function vidAll(){$$('video[data-auto]',desk).forEach(vidPlay)}
+const pages=[],pageOf=el=>({id:el.id.slice(2),slug:el._rd.slug,el,root:$('.rw',el),scroller:$('.wbody',el)});   /* the case studies loaded so far */
 function loadRw(el){
   if(el._loaded)return;
-  el._loaded=1;
+  el._loaded=1;pages.push(el);emit('page',pageOf(el));
   const io=new IntersectionObserver(es=>es.forEach(e=>{e.target._seen=e.isIntersecting&&e.intersectionRatio>=.2;vidPlay(e.target)}),{root:$('.wbody',el),threshold:[0,.2]});
   $$('video[data-auto]',el).forEach(v=>{
     const fig=v.closest('figure');
@@ -740,12 +810,52 @@ function loadRw(el){
     if(reduce)v._off=1;
     io.observe(v);
   });
+  if(window.DIAGRAMS)DIAGRAMS.mount($('.rw',el),$('.wbody',el));
+  nextCard(el);docLinks(el);
+}
+/* the next project as a small window, as on the direct pages: dithered at rest, clear under the pointer (on touch, while in view) */
+function nextCard(el){
+  const a=$('.case-study__nav-link--next[data-art]',el),t=a&&$('.case-study__nav-title',a);if(!t)return;
+  const src=new URL(a.dataset.art,location.origin+'/projects/').href;
+  const win=document.createElement('span');win.className='cs-next__win';
+  win.style.setProperty('--acc',a.dataset.acc);win.style.setProperty('--acc-ink',a.dataset.ink);
+  win.innerHTML=`<span class="cs-next__bar"></span><span class="art cs-next__art" data-src="${esc(src)}" data-lift="${esc(a.dataset.lift||'none')}" aria-hidden="true"><canvas class="dz"></canvas><img class="full" src="${esc(src)}" alt="" decoding="async" loading="lazy" draggable="false"></span>`;
+  win.firstElementChild.appendChild(t);a.appendChild(win);a.classList.add('cs-next');
+  a.closest('.case-study__nav').classList.add('has-next-card');mountArt(a);
+  const art=$('.art',win);
+  if(!canHover){new IntersectionObserver(es=>es.forEach(e=>reveal(art,e.intersectionRatio>=.6)),{root:$('.wbody',el),threshold:[0,.6]}).observe(art);return}
+  a.addEventListener('pointerenter',()=>reveal(art,true));a.addEventListener('pointerleave',()=>reveal(art,a.matches(':focus-visible')));
+  a.addEventListener('focus',()=>reveal(art,true));a.addEventListener('blur',()=>reveal(art,false));
+}
+/* design documents open in a window of their own, out of the thumbnail; the link itself stays as the fallback */
+function docLinks(el){
+  $$('.cs-doc a',el).forEach(a=>a.addEventListener('click',e=>{
+    if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return;
+    const th=$('img',a);if(!th||!th.complete||!th.naturalWidth)return;
+    e.preventDefault();openDoc(a,th,el.getAttribute('aria-label'));
+  }));
+}
+function openDoc(a,th,title){
+  if(WIN.doc&&WIN.doc.open)closeWin('doc');
+  if(!WIN.doc)makeWin({id:'doc',title,x:96,y:40,w:640,body:'<div class="docv"><img alt="" draggable="false"></div>',foot:'<span></span><span></span>',
+    init(el){$('.docv',el).addEventListener('click',()=>$('.docv',el).classList.toggle('full'))},onshown:ditherIn,onclose:clearDither});
+  const w=WIN.doc,el=w.el,img=$('.docv img',el);
+  w.title=title;el.setAttribute('aria-label',title);$('.ttl',el).textContent=title;$('.bt',el).textContent=title;
+  img.src=a.href;img.alt=th.alt;img.width=th.naturalWidth;img.height=th.naturalHeight;$('.docv',el).classList.remove('full');$('.wbody',el).scrollTo(0,0);
+  if(!isMobile()){
+    const dw=desk.clientWidth,dh=desk.clientHeight,wd=Math.round(Math.max(320,Math.min(th.naturalWidth+30,dw-64,1100))),ht=Math.round(Math.min((wd-30)*th.naturalHeight/th.naturalWidth+56,dh-48));
+    Object.assign(el.style,{width:wd+'px',height:ht+'px',left:Math.round((dw-wd)/2)+'px',top:Math.round(Math.max(16,(dh-ht)/2))+'px'});delete el.dataset.prev}
+  openWin('doc',a);
 }
 function ensureProject(el,p){
   if(el._ld)return el._ld;
   const rw=$('.rw',el);
   return el._ld=fetch('/projects/'+p.slug+'.html').then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(t=>{
-    rw.replaceChildren(adaptMain(t,p.slug));rw.removeAttribute('aria-busy');wireRw(el);
+    const main=adaptMain(t,p.slug),ph=$('.case-study__header img',rw);
+    clearDither(el);rw.replaceChildren(main);rw.removeAttribute('aria-busy');wireRw(el);
+    /* the card's picture stands in for the hero until the big one has loaded */
+    const hero=$('.case-study__header img.case-study__image',rw);
+    if(ph&&hero){hero.style.background=`url("${ph.src}") center/cover`;hero._proxy=ph}
     $$('img',el).forEach(i=>i.decode&&i.decode().catch(()=>{}));
   }).catch(()=>{el._ld=null;rw.innerHTML='<p class="pad"><a href="/projects/'+p.slug+'.html">'+esc(p.name)+'</a></p>';rw.removeAttribute('aria-busy')});
 }
@@ -773,7 +883,8 @@ function projWin(p){
     bucket(){const b=this.body;if(!b||!this.ok||!b.clientHeight)return 0;const m=b.scrollHeight-b.clientHeight;return m<=1?100:Math.min(100,Math.floor((b.scrollTop+b.clientHeight)/b.scrollHeight*4)*25)},
     video(){if(!this.vid){this.vid=1;TK.track('video',{slug:this.slug})}}};
   return makeWin({id:p.id,title:p.name,x:96+n*32,y:36+n*24,w:960,h:700,grow:1,acc:p.acc,ink:p.ink,
-   body:'<div class="rw" aria-busy="true"></div>',
+   /* the card's picture, already loaded, is up as the hero while the page is fetched */
+   body:`<div class="rw" aria-busy="true"><main class="case-study case-study--page case-study--deep"><header class="case-study__header"><img class="case-study__image" src="${p.img}" alt="" decoding="sync"></header></main></div>`,
    foot:`<span>jtylermc.ca/projects/${p.slug}.html</span><span></span>`,
    init(el){
      el._rd=rd;rd.body=$('.wbody',el);
@@ -781,7 +892,10 @@ function projWin(p){
      /* a clip with its own controls: the visitor pressed play (the looping clips start by themselves, their button is handled in loadRw) */
      el.addEventListener('play',e=>{const v=e.target;if(v.tagName==='VIDEO'&&!v.hasAttribute('data-auto')&&!v.hasAttribute('autoplay'))rd.video()},true)},
    onopen(el){readBegin(rd);reads.add(rd);ensureProject(el,p).then(()=>{rd.ok=1;loadRw(el)})},
-   onshown(el){ensureProject(el,p).then(()=>ditherIn(el))},
+   onshown(el){
+     const ph=$('.rw[aria-busy] .case-study__header img',el);
+     if(ph){ph._hold=1;ditherIn(el)}   /* still loading: the stand-in shows dithered */
+     ensureProject(el,p).then(()=>ditherIn(el))},
    onclose(el){readEnd(rd);reads.delete(rd);$$('video',el).forEach(v=>v.pause());clearDither(el)}});
 }
 /* ================= Contacts: one icon per way to reach him; Email opens the compose-style dialog ================= */
@@ -808,7 +922,8 @@ const LS={get(k){return LSM[k]==null?null:LSM[k]},set(k,v){LSM[k]=v}};
 let ST={clicks:0,flowers:0,sprouts:0,drops:0};
 try{Object.assign(ST,JSON.parse(LS.get('tos_stats')||'{}'))}catch(_){}
 let endingDone=LS.get('tos_ending')==='1';
-function renderAch(){const el=$('#w-achv');if(!el)return;$$('[data-st]',el).forEach(n=>{n.textContent=String(ST[n.dataset.st]|0)})}
+const achX=[];   /* rows added by a discovery module */
+function renderAch(){const el=$('#w-achv');if(!el)return;achX.forEach(a=>{a.el.textContent=String(a.fn())});$$('[data-st]',el).forEach(n=>{n.textContent=String(ST[n.dataset.st]|0)})}
 function bump(k){ST[k]=(ST[k]|0)+1;LS.set('tos_stats',JSON.stringify(ST));renderAch()}
 function starMark(c){const m=c.width,x=c.getContext('2d'),h=m/2;x.clearRect(0,0,m,m);x.fillStyle='#FFF3E6';
   for(let i=2;i<m-2;i++){x.fillRect(h-1,i,2,1);x.fillRect(i,h-1,1,2);x.fillRect(i,i,1,1);x.fillRect(m-1-i,i,1,1)}}
@@ -832,8 +947,8 @@ function burstAt(x,y,count){if(reduce)return;for(let i=0;i<count;i++){const p=do
 function makeAchBar(){
   if(achEl)return;achEl=document.createElement('div');achEl.id='ach';achEl.className='achb';achEl.setAttribute('role','progressbar');achEl.setAttribute('aria-label','Achievement progress');
   achEl.setAttribute('aria-valuemin','0');achEl.setAttribute('aria-valuemax','100');achEl.setAttribute('aria-valuenow','0');
-  achEl.innerHTML='<i class="af"></i><span class="at">Achievement Unlocked!</span>';$('#mbar').appendChild(achEl);achFill=$('.af',achEl);
-  requestAnimationFrame(()=>achEl.classList.add('on'));achLabelT=setTimeout(()=>{const t=$('.at',achEl);t&&t.classList.add('fade')},3000);
+  achEl.innerHTML='<i class="af"><b class="ai" aria-hidden="true">Achievement Unlocked!</b></i><span class="at">Achievement Unlocked!</span>';$('#mbar').appendChild(achEl);achFill=$('.af',achEl);
+  requestAnimationFrame(()=>achEl.classList.add('on'));achLabelT=setTimeout(()=>$$('.at,.ai',achEl).forEach(t=>t.classList.add('fade')),3000);   /* .ai: the same words in white, inside the fill, so they stay readable as it passes under them */
 }
 function setAch(p){if(!achEl||!achFill)return;achFill.style.width=Math.round(p*100)+'%';achEl.setAttribute('aria-valuenow',String(Math.round(p*100)))}
 function completeAch(){
@@ -865,14 +980,33 @@ function endStars(cv){
 function openEnding(){
   TK.discover('ending-open',{},'ach_ending');
   endRet=document.activeElement;const t=$('.et',endEl),run=++endRun;t.innerHTML='';
-  const ps=END_LINES.map(l=>{const p=document.createElement('p');p.dataset.t=l;t.appendChild(p);return p});
+  /* the whole text is laid out from the start (the part still to come is only invisible), so nothing moves while it types; a place is kept for him under it */
+  const ps=END_LINES.map(l=>{const p=document.createElement('p');p.innerHTML='<span></span><i></i><span class="tc"></span>';p.lastChild.textContent=l;p.dataset.t=l;t.appendChild(p);return p}),him=!buddy.hidden&&endMascot(t);
+  /* small screens: the text and he both have to fit */
+  t.classList.toggle('sm',isMobile()||innerHeight<700);
+  for(const [s,l] of [[20,1.9],[18,1.7],[16,1.6],[14,1.5],[12,1.35]]){t.style.fontSize=s+'px';t.style.setProperty('--lh',l);if(t.offsetHeight<=innerHeight-24)break}
   endEl.classList.add('on');if(!reduce)endStars($('.ec',endEl));
   setTimeout(()=>$('.ex',endEl).focus(),reduce?0:1000);
-  if(reduce){ps.forEach(p=>{p.textContent=p.dataset.t});return}
-  const typeP=i=>{if(run!==endRun||i>=ps.length)return;const p=ps[i],txt=p.dataset.t;
+  if(reduce){ps.forEach(p=>{p.textContent=p.dataset.t});if(him)him.sit();return}
+  const typeP=i=>{if(run!==endRun||i>=ps.length)return;const p=ps[i],txt=p.dataset.t,[a,,b]=p.children;if(i===ps.length-1&&him)him.walk(()=>run===endRun);
     if(!txt.trim()){setTimeout(()=>typeP(i+1),200);return}
-    p.classList.add('typing');let k=0;const ch=()=>{if(run!==endRun)return;if(k<txt.length){p.textContent+=txt[k++];setTimeout(ch,30)}else{p.classList.remove('typing');setTimeout(()=>typeP(i+1),400)}};ch()};
+    p.classList.add('typing');let k=0;const ch=()=>{if(run!==endRun)return;if(k<txt.length){k++;a.textContent=txt.slice(0,k);b.textContent=txt.slice(k);setTimeout(ch,30)}else{p.classList.remove('typing');setTimeout(()=>typeP(i+1),400)}};ch()};
   setTimeout(()=>typeP(0),1000);
+}
+/* the last beat: he walks in from the left, sits down under the last line, looks up at it, and is happy */
+function endMascot(t){
+  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=CELL_W;c.height=CELL_H;c.className='em';c.setAttribute('aria-hidden','true');t.appendChild(c);
+  const draw=l=>drawBuddy(x,{hat:BS.hat,mask:BS.mask,stage:BS.stage,so:1,air:1,dir:[0,0],...l}),SIT={lv:'S1',ft:'sit'};
+  return {sit(){draw({...SIT,dir:[0,-1],happy:1})},
+    async walk(on){
+      const r=c.getBoundingClientRect(),px=6*r.width/CELL_W,n=Math.ceil(r.right/px),to=async(l,ms)=>{if(on()){draw(l);await wait(ms)}};
+      for(let i=n;i>0&&on();i--){c.style.transform=`translateX(${-i*px}px)`;await to({pose:ACT['run'+((n-i)&7)],turn:2,dir:[1,0],lf:(n-i)&2?'b1':0},70)}
+      c.style.transform='';
+      await to({pose:'ground:4',dir:[1,0]},110);await to({lv:'rest',ft:'stand'},420);await to({pose:ACT.crouch},110);await to({lv:'T1',ft:'tuck',arms:[150,30]},100);
+      await to({lv:'S2',ft:'sit',arms:[190,350]},110);await to(SIT,500);await to({...SIT,dir:[0,-1]},1300);
+      const H=i=>({...SIT,dir:[0,-1],happy:1,fx:[fxAt('heart',i)]});await to(H(0),160);await to(H(1),240);await to(H(2),260);
+      while(on()){await to({...SIT,dir:[0,-1],happy:1},2600);await to({...SIT,dir:[0,-1],happy:1,lid:2},60);await to({...SIT,happy:1,blink:1},90);await to({...SIT,dir:[0,-1],happy:1,ll:1},1900)}
+    }};
 }
 function closeEnding(){
   endRun++;cancelAnimationFrame(endRaf);endEl.classList.remove('on');
@@ -915,7 +1049,7 @@ makeWin({id:'worked',title:"Who I've Worked With",x:340,y:120,w:560,grow:1,
  init(el){footInfo($('.wk',el),'.wl',t=>t.dataset.n)}});
 /* Work and Trash: what each project or item is, in the status bar */
 footInfo($('.wbody',WIN.work.el),'[data-p]',t=>{const p=P.find(x=>x.id===t.dataset.p);return p&&p.blurb?`${p.name}: ${p.blurb}`:''});
-footInfo($('.wbody',WIN.trash.el),'.item',t=>t.id==='tr-compost'?compostInfo():t.id==='tr-skull'?'Skull: it fits the mascot':UNRL);
+footInfo($('.wbody',WIN.trash.el),'.item',t=>t.dataset.info!=null?t.dataset.info:t.id==='tr-compost'?compostInfo():t.id==='tr-skull'?'Skull: it fits the mascot':UNRL);
 /* the Read Me tagline rotates through the four live lines: 5 s, stepped fade, paused while the pointer is over it, still when motion is calm */
 (function(){
   const el=WIN.readme.el,tg=$('.tag',el);if(!tg||TAGS.length<2)return;
@@ -945,12 +1079,28 @@ footInfo($('.wbody',WIN.trash.el),'.item',t=>t.id==='tr-compost'?compostInfo():t
 })();
 /* ================= D6: View (Simple view, 80s version) and the 404 dialog ================= */
 let sync80=()=>{};
+let crtT=0,crtA=null;
+function show80(){
+  document.documentElement.classList.toggle('v80',v80on);
+  if(v80on)for(const k in WIN)if(WIN[k].open)clearDither(WIN[k].el);
+  emit('80s',{on:v80on});
+}
+/* the switch is a tube changing channel: the picture squeezes to a line, changes, and opens again (250 ms) */
+function crtFlip(){
+  const h=document.documentElement,b=document.body,line=document.createElement('i'),thin='scale(1,.004)';
+  clearTimeout(crtT);if(crtA)crtA.cancel();
+  h.classList.add('crt');b.style.transformOrigin=`50% ${Math.round(innerHeight/2)}px`;
+  line.className='crtl';h.appendChild(line);
+  crtA=b.animate([{transform:'none'},{transform:thin}],{duration:125,easing:'steps(4,jump-none)',fill:'forwards'});
+  crtT=setTimeout(()=>{show80();crtA.cancel();crtA=b.animate([{transform:thin},{transform:'none'}],{duration:125,easing:'steps(4,jump-none)'});
+    crtT=setTimeout(()=>{h.classList.remove('crt');b.style.transformOrigin='';$$(':scope>.crtl',h).forEach(n=>n.remove())},125)},125);
+}
 function set80(on,keep=true){
   if(on&&keep)TK.discover('80s');
-  v80on=on;document.documentElement.classList.toggle('v80',on);
+  v80on=on;
   if(keep)try{on?localStorage.setItem('tos_v80','1'):localStorage.removeItem('tos_v80')}catch(_){}
-  if(on)for(const k in WIN)if(WIN[k].open)clearDither(WIN[k].el);
   sync80();
+  if(keep&&!reduce)crtFlip();else show80();
 }
 makeWin({id:'view',title:'View',x:440,y:176,w:340,h:210,
  body:`<div class="tr"><button class="item" type="button" id="vw-simple" style="width:112px"><span class="cmp" aria-hidden="true">${svg(ICON.simple,2)}</span><span class="nm">Simple view</span></button>
@@ -962,10 +1112,9 @@ makeWin({id:'view',title:'View',x:440,y:176,w:340,h:210,
    sync80=()=>{c.setAttribute('aria-pressed',String(v80on));c.classList.toggle('sel',v80on)};
  }});
 try{if(localStorage.getItem('tos_v80')==='1')set80(true,false)}catch(_){}
-/* 404: the OS error dialog, with the mascot */
+/* 404: the OS error dialog, with the mascot (/#404; 404.html is its own page) */
 const NF_TITLE='Nothing planted here',NF_TEXT="That page doesn't exist, or it has moved.",NF_BTN='Back to the work';
-function show404(){showAlert(`<span class="a1">${NF_TITLE}</span><span class="a2">${NF_TEXT}</span>`,NF_BTN,()=>openWin('work',$('#logo')))}
-/* the 404 dialog fires on #404 (plain hash, so it works inside the artifact) and from Special > Preview 404 */
+function show404(){showAlert(`<span class="a1">${NF_TITLE}</span><span class="a2">${NF_TEXT}</span>`,NF_BTN,()=>openWin('work',$('#logo')),true)}
 
 
 
@@ -973,16 +1122,18 @@ function show404(){showAlert(`<span class="a1">${NF_TITLE}</span><span class="a2
 function PREF(k,d){try{return localStorage.getItem(k)||d}catch(_){return d}}
 function PSET(k,v){try{localStorage.setItem(k,v)}catch(_){}}
 let syncMascotCP=()=>{};
-function setHat(h,keep=true){if(keep&&h!=='none')TK.discover('hat:'+h);BS.hat=h==='none'?0:h;if(keep)PSET('tos_hat',h);bRender();gameLookSync()}
-function setWall(k,keep=true){if(keep)TK.discover('wall:'+k);WALLK=k;if(keep)PSET('tos_wall',k);buildWall()}
+function setHat(h,keep=true){if(keep&&h!=='none')TK.discover('hat:'+h);BS.hat=h==='none'?0:h;if(keep)PSET('tos_hat',h);bRender();gameLookSync();emit('mascot:hat',{hat:h})}
+function setWall(k,keep=true){if(keep)TK.discover('wall:'+k);WALLK=k;if(keep)PSET('tos_wall',k);buildWall();emit('wall',{key:k})}
 /* other wallpapers: night garden (dithered sky, stars that twinkle), paper grid, plain teal */
-let twT=0,stars=[];
+let twT=0,stars=[];const wallX={};   /* wallpapers added by a discovery module */
+const moonAt=()=>({x:Math.round(desk.clientWidth*(isMobile()?.2:.755)),y:Math.round(desk.clientHeight*(isMobile()?.68:.17))});
 function altWall(){
   const Wd=desk.clientWidth,Hd=desk.clientHeight;if(!Wd||!Hd)return;
   wall.width=Wd;wall.height=Hd;wall.style.width=Wd+'px';wall.style.height=Hd+'px';
   const x=wall.getContext('2d');clearInterval(twT);twT=0;stars=[];
   if(WALLK==='plain'){x.fillStyle='#008080';x.fillRect(0,0,Wd,Hd);return}
   if(WALLK==='medallion'){medWall(x,Wd,Hd);return}
+  if(wallX[WALLK]){wallX[WALLK].draw(x,Wd,Hd);return}
   if(WALLK==='paper'){x.fillStyle='#F1EEE2';x.fillRect(0,0,Wd,Hd);
     for(let gx=0;gx<Wd;gx+=24){x.fillStyle=gx%120===0?'#A9BBD6':'#D6DDE7';x.fillRect(gx,0,1,Hd)}
     for(let gy=0;gy<Hd;gy+=24){x.fillStyle=gy%120===0?'#A9BBD6':'#D6DDE7';x.fillRect(0,gy,Wd,1)}return}
@@ -991,8 +1142,8 @@ function altWall(){
   x.putImageData(id,0,0);
   let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
   for(let i=0;i<Math.round(Wd*Hd/5200);i++){const sx=Math.floor(rnd()*Wd),sy=Math.floor(rnd()*Hd*.85),big=rnd()<.12;stars.push([sx,sy,big]);x.fillStyle=big?'#FFFFFF':'#9FB0E8';x.fillRect(sx,sy,big?2:1,big?2:1)}
-  /* a small pixel moon */
-  const mx=Math.round(Wd*.14),my=Math.round(Hd*.2);for(let yy=-16;yy<=16;yy++)for(let xx=-16;xx<=16;xx++){if(xx*xx+yy*yy>256)continue;if((xx+7)*(xx+7)+(yy-3)*(yy-3)<190)continue;x.fillStyle='#FFF3C0';x.fillRect(mx+xx,my+yy,1,1)}
+  /* a pixel moon: between Read Me and the icons, or on a phone under the name */
+  const {x:mx,y:my}=moonAt();for(let yy=-14;yy<=14;yy++)for(let xx=-14;xx<=14;xx++){if(xx*xx+yy*yy>=204)continue;if((xx+6)*(xx+6)+(yy-3)*(yy-3)<150)continue;x.fillStyle='#FFF3C0';x.fillRect(mx+xx*2,my+yy*2,2,2)}
   if(!reduce)twT=setInterval(()=>{for(let i=0;i<6;i++){const s=stars[(Math.random()*stars.length)|0];if(!s)continue;const on=Math.random()<.5;x.fillStyle=on?'#FFFFFF':'#2C3E86';x.fillRect(s[0],s[1],s[2]?2:1,s[2]?2:1)}},700);
 }
 /* Runic medallion (the Wake Up ending): the stone door's disc, completed, carved in teal stone at 2x pixels. Rings, a band of runes,
@@ -1078,7 +1229,7 @@ function medWall(x,Wd,Hd){
   x.putImageData(id,0,0);
 }
 /* screen saver: flying winged seeds, or a nap with a dimmed screen. Starts after a minute idle; Preview starts it now. */
-let saverK=PREF('tos_saver','none'),ssOn=null,ssAt=0,ssRaf=0,ssT=0,nzT=0,napBr=0,lastXY=[0,0];
+let ssEs=[],saverK=PREF('tos_saver','none'),ssOn=null,ssAt=0,ssRaf=0,ssT=0,nzT=0,napBr=0,lastXY=[0,0];
 const ssEl=document.createElement('div');ssEl.id='ss';ssEl.hidden=true;ssEl.setAttribute('aria-hidden','true');ssEl.innerHTML='<canvas></canvas>';document.body.appendChild(ssEl);
 const wingSeed=up=>art(16,12,({R})=>{R(6,4,4,6,'e');R(7,4,2,6,'B');R(7,3,2,1,'e');R(7,5,1,2,'b');
   if(up){R(0,0,6,3,'e');R(1,1,5,1,'w');R(10,0,6,3,'e');R(10,1,5,1,'w');R(2,3,4,1,'e');R(10,3,4,1,'e')}
@@ -1090,7 +1241,7 @@ function blit(x,rows,sx,sy,s){for(let j=0;j<rows.length;j++)for(let i=0;i<rows[j
 function ssFlying(){
   const cv=$('canvas',ssEl),W=cv.width=innerWidth,H=cv.height=innerHeight,x=cv.getContext('2d');x.imageSmoothingEnabled=false;
   const mk=(init)=>{const s=[2,3,4][(Math.random()*3)|0];return{k:(Math.random()*2)|0,s,x:init?Math.random()*(W+200):W+Math.random()*300,y:init?Math.random()*H:-60-Math.random()*H*.6,vx:-(70+Math.random()*80)*(s/3),vy:(45+Math.random()*50)*(s/3),f:Math.random()*2}};
-  const es=Array.from({length:Math.max(8,Math.round(W/90))},()=>mk(true));let last=performance.now();
+  const es=ssEs=Array.from({length:Math.max(8,Math.round(W/90))},()=>mk(true));let last=performance.now();
   const draw=()=>{x.fillStyle='#000';x.fillRect(0,0,W,H);for(const e of es)blit(x,SSPR[e.k][(e.f|0)%2],Math.round(e.x),Math.round(e.y),e.s)};
   if(reduce){draw();return}
   const f=t=>{const dt=Math.min(.05,(t-last)/1000);last=t;for(let i=0;i<es.length;i++){const e=es[i];e.x+=e.vx*dt;e.y+=e.vy*dt;e.f+=dt*5;if(e.x<-80||e.y>H+40)es[i]=mk(false)}draw();ssRaf=requestAnimationFrame(f)};
@@ -1100,27 +1251,35 @@ let napT=[];
 /* [[look, ms], ...] one after the other while the nap is still on; done() after the last */
 function napSteps(steps,done){let i=0;const go=()=>{if(ssOn!=='nap')return;if(i>=steps.length){done&&done();return}const [lk,ms]=steps[i++];Object.assign(BS,lk);bRender();napT.push(setTimeout(go,ms))};go()}
 function ssNap(){
-  ssEl.classList.add('nap');BS.f='idle';buddy.classList.add('nap');hideBub();
+  ssEl.classList.add('nap');endFidget();clearTimeout(seqT);seq=[];BS.f='idle';buddy.classList.add('nap');hideBub();
   const zz=()=>{const r=buddy.getBoundingClientRect(),z=document.createElement('i');z.className='zz';z.textContent=['z','Z','Z'][(Math.random()*3)|0];
     z.style.left=Math.round(r.right-r.width*.25+Math.random()*10)+'px';z.style.top=Math.round(r.top+r.height*.1)+'px';ssEl.appendChild(z);setTimeout(()=>z.remove(),2700)};
-  const sleepNow=()=>{Object.assign(BS,{sleep:1,face:0,lid:0,mouth:0,lv:'S3',ft:'sleep',arms:[250,290]});bRender();zz();if(!reduce){nzT=setInterval(zz,1100);napBr=setInterval(()=>{BS.lv=BS.lv==='S3'?'S2':'S3';BS.fx=[fxAt('drool',BS.lv==='S3'?0:1)];bRender()},900)}};
+  const sleepNow=()=>{Object.assign(BS,{sleep:1,face:0,lid:0,mouth:0,pose:ACT.splat});bRender();zz();if(!reduce){nzT=setInterval(zz,1100);napBr=setInterval(()=>{const out=BS.pose===ACT.splat;BS.pose=out?ACT.crouch:ACT.splat;BS.fx=[fxAt('drool',out?1:0)];bRender()},900)}};   /* flat out, hands on the floor, shoe tips showing */
   /* drowsy, a yawn that opens in three steps, the eyelids sink, then asleep (mascot/faces.js) */
   if(reduce){sleepNow();return}
   napSteps([[{face:'sleepy'},900],[{face:'yawn1'},140],[{face:'yawn2'},140],[{face:'yawn3'},700],[{face:'yawn2'},120],[{face:'sleepy'},600],[{face:0,lid:3},400],[{lid:4},400]],sleepNow);
 }
+/* the flying seeds come and go through the pictures' ordered dither: 16 levels in 8 steps, about 220 ms each way */
+let ssLv=16,ssFadeT=0;
+function ssMask(L){ssLv=L;const m=L>=16?'':maskURL(L);ssEl.style.webkitMaskImage=m;ssEl.style.maskImage=m}
+function ssFade(to,done){clearTimeout(ssFadeT);if(ssLv===to){done&&done();return}ssMask(ssLv+(to>ssLv?2:-2));ssFadeT=setTimeout(ssFade,28,to,done)}
 function ssStart(kind){
   if(ssOn||carry||bdrag||diving)return;stopDance();let k=kind||saverK;if(k==='none')return;if(k==='nap'&&buddy.hidden)k='seeds';
-  ssOn=k;ssAt=performance.now();hideBub();(k==='nap'?desk:document.body).appendChild(ssEl);ssEl.hidden=false;ssEl.classList.remove('nap');ssEl.className=k==='nap'?'nap':'';
-  if(k==='nap')ssNap();else ssFlying();
+  ssOn=k;ssAt=performance.now();hideBub();clearTimeout(ssFadeT);ssEl.style.pointerEvents='';(k==='nap'?desk:document.body).appendChild(ssEl);ssEl.hidden=false;ssEl.classList.remove('nap');ssEl.className=k==='nap'?'nap':'';
+  ssMask(k==='nap'||reduce?16:0);
+  if(k==='nap')ssNap();else{ssFlying();ssFade(16)}
 }
 function ssStop(){
-  if(!ssOn)return;const was=ssOn;ssOn=null;cancelAnimationFrame(ssRaf);clearInterval(nzT);clearInterval(napBr);ssEl.hidden=true;ssEl.className='';$$('.zz',ssEl).forEach(n=>n.remove());
+  if(!ssOn)return;const was=ssOn;ssOn=null;cancelAnimationFrame(ssRaf);clearInterval(nzT);clearInterval(napBr);$$('.zz',ssEl).forEach(n=>n.remove());
+  const gone=()=>{ssEl.hidden=true;ssEl.className='';ssEl.style.pointerEvents='';ssMask(16)};
+  if(was==='seeds'&&!reduce){ssEl.style.pointerEvents='none';ssFade(0,gone)}else gone();
   if(was==='nap'){napT.forEach(clearTimeout);napT=[];BS.sleep=0;BS.f='idle';buddy.classList.remove('nap');
     /* waking: the lids open in steps, one blink, then the stretch */
-    play([[{face:0,lid:4,blink:0,fx:[fxAt('drool',2)]},90],[{fx:0},110],[{lid:3},160],[{lid:2},140],[{lid:0,blink:1},80],[{blink:0,f:'stretch',hop:3,happy:1},130],[{f:'idle',hop:0},220],[RESET,0]])}
-  lastAct=performance.now();
+    play([[{face:0,lid:4,blink:0,fx:[fxAt('drool',2)]},90],[{fx:0},110],[{lid:3},160],[{lid:2},140],[{lid:0,blink:1},80],...(BS.pose?[[{blink:0,pose:ACT.crouch},110],[{pose:ACT.reach2,face:'relief'},130],[{pose:ACT.reach},700],[{pose:ACT.reach2},110]]:[]),[{blink:0,pose:0,face:0,f:'squash'},60],[{f:'stretch',hop:3,happy:1},130],[{f:'squash',hop:0},60],[{f:'idle'},220],[RESET,0]])}
+  lastAct=performance.now();emit('saver:stop',{kind:was,seeds:was==='nap'?[]:ssEs,x:lastXY[0],y:lastXY[1]});ssEs=[];
 }
 let lastAct=performance.now();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)lastAct=performance.now()});   /* coming back to the tab counts as being here */
 ['pointermove','pointerdown','keydown','wheel','touchstart'].forEach(t=>addEventListener(t,e=>{
   if(!ssOn){lastAct=performance.now();if(e.clientX!=null)lastXY=[e.clientX,e.clientY];return}
   if(performance.now()-ssAt<700)return;
@@ -1179,8 +1338,8 @@ sv.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;const
   const m=h.match(/^\/?projects\/([\w-]+)\.html$/);if(m&&SLUGID[m[1]]){e.preventDefault();closeSimple();openWin(SLUGID[m[1]])}});
 
 let svRet=null;
-function openSimple(){TK.open('/simple.html','Simple view','simple',viaOf());TK.discover('simple-view');closeMenu(false);svRet=document.activeElement;loadSimple();sv.hidden=false;sv.scrollTop=0;$('#svb',sv).focus()}
-function closeSimple(){sv.hidden=true;if(svRet&&document.contains(svRet))svRet.focus({preventScroll:true})}
+function openSimple(){TK.open('/simple.html','Simple view','simple',viaOf());TK.discover('simple-view');closeMenu(false);svRet=document.activeElement;loadSimple();sv.hidden=false;sv.scrollTop=0;$('#svb',sv).focus();emit('simple:open',{el:sv})}
+function closeSimple(){sv.hidden=true;if(svRet&&document.contains(svRet))svRet.focus({preventScroll:true});emit('simple:close',{el:sv})}
 $('#svb',sv).addEventListener('click',closeSimple);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!sv.hidden){e.preventDefault();closeSimple()}});
 
@@ -1188,11 +1347,47 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!sv.hidden){e.preventDefault
 function selIcon(b){$$('.icon.sel').forEach(x=>x.classList.remove('sel'));if(b)b.classList.add('sel')}
 $$('.icon').forEach(b=>b.addEventListener('click',()=>{selIcon(b);openWin(b.dataset.open,b)}));
 
+/* under the pointer each desktop picture does one small thing: a second frame, held while the pointer is there
+   (the Trash's leaf wags twice and settles). Nothing moves by itself. Each frame is the icon with a few pixels redrawn. */
+const HOVER={
+ readme:({R,P})=>{for(let y=2;y<10;y++){R(19+y-2,y,32-(19+y-2),1,'.');R(19,y,y-2,1,'g');P(19+y-2,y,'k')}R(18,2,1,9,'k');R(19,10,8,1,'k')},   /* the corner turns further down */
+ work:({R,P})=>{R(1,9,30,19,'.');R(2,9,28,7,'o');R(6,10,20,1,'k');R(6,11,20,5,'w');R(8,13,13,1,'G');for(let y=9;y<29;y++){P(1,y,'k');P(30,y,'k')}   /* the folder opens a crack on a sheet of paper */
+   R(1,15,30,1,'k');R(2,16,28,12,'Y');R(2,16,28,1,'y');R(2,16,1,12,'y');R(2,27,28,1,'o');R(29,17,1,10,'o');R(1,28,30,1,'k');
+   for(let x=7;x<=24;x++){const y=21+Math.round(Math.sin((x-7)/17*Math.PI*4)*2);P(x,y,'r');P(x,y+1,'R')}},
+ about:({R,P,D,get})=>{D(10.5,19.5,4.5,'r');for(let y=14;y<26;y++)for(let x=5;x<17;x++){if(get(x,y)!=='r')continue;const dx=x+.5-10.5,dy=y+.5-19.5;if(dx*.6-dy*.8>1.6)P(x,y,'R');if((y===17||y===20||y===23)&&(x+y)%3!==1)P(x,y,'c')}P(8,22,'p');P(8,23,'p');P(9,23,'p')},   /* the seed turns */
+ career:({R,P,get})=>{const top=[];for(let y=4;y<16;y++)for(let x=2;x<30;x++)top.push([x,y,get(x,y)]);R(2,2,28,14,'.');top.forEach(([x,y,c])=>{if(c!=='.')P(x,y-2,c)});   /* the lid lifts on a paper */
+   R(2,14,1,2,'k');R(29,14,1,2,'k');R(3,14,26,2,'k');R(7,13,12,3,'c');R(7,13,12,1,'w');R(14,16,4,4,'k');R(15,17,2,2,'Y')},
+ how:({R,P})=>{R(12,20,2,2,'c');[[11,20],[11,21],[12,21],[12,22],[13,20],[13,21],[14,19],[14,20]].forEach(([x,y])=>P(x,y,'T'))},   /* the last box gets its tick */
+ worked:({R,P})=>{for(let r=0;r<3;r++)for(let c=0;c<3;c++){R(10+c*5,8+r*5,3,3,(r+c)%2?'Y':'y');P(12+c*5,10+r*5,'w')}R(14,23,4,5,'y');R(17,23,1,5,'n')},   /* lights on, door open */
+ contacts:({R,D})=>{R(8,13,8,11,'c');D(11.5,17.5,2.4,'x');R(8,20,7,4,'x')},   /* the face on the card nods */
+ view:({R})=>{R(7,7,18,13,'q');for(let y=8;y<19;y+=2)R(7,y,18,1,'T');R(9,9,8,1,'t');R(9,11,6,1,'t');R(9,13,3,1,'y');R(9,15,9,1,'t');R(19,15,2,1,'w')},   /* the screen scrolls a line */
+ trash:({R,P})=>{R(15,1,10,4,'.');R(19,3,1,2,'q');R(20,1,1,2,'q');P(21,2,'T');R(22,1,2,1,'T');P(21,1,'t');R(16,2,3,1,'T');P(17,1,'t');P(16,1,'T')},   /* the leaf wags */
+ wake:({R})=>{R(18,9,3,3,'w');R(19,9,2,3,'k')}   /* one crossed eye opens */
+};
+const hovArt={};
+function iconFrame(k){return hovArt[k]||(hovArt[k]=(()=>{const t=document.createElement('div');
+  t.innerHTML=svg(art(32,32,a=>{ICON[k].forEach((r,y)=>[...r].forEach((c,x)=>a.P(x,y,c)));HOVER[k](a)}),2);return t.firstChild.innerHTML})())}
+function iconHover(b,on){
+  const ic=$('.ic',b),k=b.id==='ic-wake'?'wake':b.dataset.open;
+  if(ic._hov){ic._hov.t.forEach(clearTimeout);ic._hov.s.innerHTML=ic._hov.a;ic._hov=null}
+  /* not while the game has grown something over it, or the mascot is busy in the can */
+  if(!on||!HOVER[k]||ic.querySelector('canvas')||(ic.dataset.fr&&ic.dataset.fr!=='trash'))return;
+  const s=ic.querySelector('svg:not(.selov)'),h=ic._hov={s,a:s.innerHTML,t:[]},B=iconFrame(k);s.innerHTML=B;
+  if(k==='trash'&&!reduce)[[140,h.a],[280,B],[420,h.a]].forEach(([ms,f])=>h.t.push(setTimeout(()=>{s.innerHTML=f},ms)));
+}
+const icons=$('#icons');
+['pointerover','pointerout'].forEach(t=>icons.addEventListener(t,e=>{const b=e.target.closest('.icon');if(b&&e.pointerType==='mouse'&&!b.contains(e.relatedTarget))iconHover(b,t==='pointerover')}));
+icons.addEventListener('focusin',e=>{const b=e.target.closest('.icon');if(b&&b.matches(':focus-visible'))iconHover(b,true)});
+icons.addEventListener('focusout',e=>{const b=e.target.closest('.icon');if(b)iconHover(b,false)});
+
+/* a phone's home screen says whose it is: the Read Me's two lines on the wallpaper under the icons (os.css shows it on phones only) */
+icons.insertAdjacentHTML('beforeend',`<div class="phid"><h2 class="pn" aria-label="${NAME}"><span aria-hidden="true">${NAME}</span></h2><p class="pr">Game Designer &amp; Director</p></div>`);
+
 /* ================= wallpaper: Win98 teal Bayer gradient, red wavy rings dithered out, halftone corner ================= */
 const wall=$('#wall');let WP=null,phase=0,WALLK=PREF('tos_wall','teal');
 const DESK=[[0,128,128],[0,104,106],[0,76,80]];
 function buildWall(){
-  if(WALLK!=='teal'){WP=null;altWall();return}
+  if(WALLK!=='teal'&&(wallX[WALLK]||WALLS.some(w=>w[0]===WALLK))){WP=null;altWall();return}   /* one that a discovery module has still to add: teal until then */
   clearInterval(twT);twT=0;
   const Wd=desk.clientWidth,Hd=desk.clientHeight;if(!Wd||!Hd)return;
   wall.width=Wd;wall.height=Hd;wall.style.width=Wd+'px';wall.style.height=Hd+'px';
@@ -1227,6 +1422,7 @@ const PETAL=['#FF3333','#FFD36B','#7FE0D3','#CCCCFF','#FF9A8E','#FFFFFF'];
 const plants=new Set();
 const PW=16,PH=22,PX=3;
 function drawPlant(cv,st,fr,col,pulled,kind){
+  if(emit('plant:draw',{cv,st,fr,col,pulled,kind}))return;
   if(st==='glow'||st==='glowgrow'){drawGlow(cv,fr,pulled,kind);return}
   const x=cv.getContext('2d');x.clearRect(0,0,PW,PH);
   const R=(a,b,w,h,c)=>{x.fillStyle=c;x.fillRect(a,b,w,h)};
@@ -1260,10 +1456,11 @@ function drawPlant(cv,st,fr,col,pulled,kind){
   }else if(st==='sprout'){
     mound();const h=[2,4,6,8][Math.min(fr,3)];stem(h);if(fr>=2)leaf(-1,15-h+1);if(fr>=3)leaf(1,15-h+3);
   }else{
-    mound();const h=9;stem(h);leaf(-1,10);leaf(1,8);
+    mound();const h=fr===3?10:9;stem(h);leaf(-1,10);leaf(1,8);
     const hy=15-h-1,cx=8;
     if(fr===0){R(cx-1,hy-1,3,3,col);R(cx,hy-2,1,1,'#157A41')}
     else if(fr===1){R(cx-2,hy-2,5,5,col);R(cx-1,hy-1,3,3,'#FFD94A')}
+    else if(fr===3){R(cx-4,hy-1,9,3,col);R(cx-1,hy-4,3,9,col);R(cx-3,hy-3,7,7,col);R(cx-1,hy-1,3,3,'#FFD94A')}
     else{R(cx-3,hy-1,7,3,col);R(cx-1,hy-3,3,7,col);R(cx-2,hy-2,5,5,col);R(cx-1,hy-1,3,3,'#FFD94A');R(cx-3,hy-1,1,1,'#00000022')}
   }
 }
@@ -1296,25 +1493,28 @@ function freeSpot(p){if(!crowd(p.x,p.y,p))return;const dw=desk.clientWidth;for(l
 const mkBag=(a,b)=>{let bag=[];return()=>{if(!bag.length)bag=Math.random()<.5?[a,b]:[b,a];return bag.shift()}};
 const nextFate=mkBag('sprout','crumble'),sproutFate=mkBag('keep','wither'),flowerFate=mkBag('keep','wither');
 const compost={seed:0,sprout:0,flower:0};
+let firstSeed=true;   /* the first seed of a visit always comes up, and soon: most people plant one and look away */
 function crumble(p){if(!plants.has(p)||p.st!=='seed')return;if(p.pulled){p.g=setTimeout(()=>crumble(p),1500);return}p.st='crumble';if(reduce){dropPlant(p);return}steps(p,'crumble',5,140,p.col,()=>dropPlant(p))}
 function plant(x,y){
   const crowded=crowd(x,y);if(crowded){nudge(crowded);return null}
   TK.discover('plant');
   const el=document.createElement('canvas');el.width=PW;el.height=PH;el.className='pl';
-  const p={el,x,y,st:'seed',col:PETAL[(Math.random()*PETAL.length)|0],t:0,g:0,fate:nextFate()};
+  const p={el,x,y,st:'seed',col:PETAL[(Math.random()*PETAL.length)|0],t:0,g:0,fate:firstSeed?'sprout':nextFate()},wait=firstSeed?1700:(reduce?2500:5000)+Math.random()*5000;firstSeed=false;
   plantEl(p);$('#seeds').appendChild(el);plants.add(p);
-  steps(p,'seed',5,110,p.col,()=>p.el.classList.add('act'));
-  p.g=setTimeout(()=>p.fate==='crumble'?crumble(p):sprout(p),(reduce?2500:5000)+Math.random()*5000);
+  if(!emit('plant:fall',{p}))steps(p,'seed',5,110,p.col,()=>p.el.classList.add('act'));
+  p.g=setTimeout(()=>p.fate==='crumble'?crumble(p):sprout(p),wait);
   if(!reduce)burst(x,y,28);
   seeds++;setCount();buddyPlant();
   if(!reduce){phase+=4;drawRings()}
   if(seeds===100){TK.discover('100-seeds');setTimeout(showAlert,380)}
-  return p;
+  emit('plant:add',{p});return p;
 }
 function sprout(p){if(!plants.has(p)||p.st!=='seed')return;if(p.pulled){p.g=setTimeout(()=>sprout(p),1500);return}
-  p.st='sprout';steps(p,'sprout',4,130,p.col,()=>{p.el.classList.add('act')});
+  p.st='sprout';steps(p,'sprout',4,130,p.col,()=>{p.el.classList.add('act')});emit('plant:sprout',{p});
   if(sproutFate()==='wither')p.w=setTimeout(()=>wither(p),(reduce?3000:7000)+Math.random()*8000)}
-function bloom(p){if(p.st!=='sprout')return;clearTimeout(p.w);p.w=0;p.st='bloom';TK.discover('bloom');steps(p,'bloom',3,120,p.col);
+function bloom(p){if(p.st!=='sprout')return;clearTimeout(p.w);p.w=0;p.st='bloom';TK.discover('bloom');
+  /* frame 3 is the overshoot: a size too big for a moment, then it settles into the flower (frame 2) */
+  const fr=reduce?[2]:[0,1,3,2];let i=0;const tick=()=>{drawPlant(p.el,'bloom',fr[i++],p.col);p.t=i<fr.length?setTimeout(tick,i===3?90:120):0};tick();emit('plant:bloom',{p});
   if(flowerFate()==='wither')p.w=setTimeout(()=>wither(p),(reduce?3000:8000)+Math.random()*8000)}
 /* half of the sprouts and half of the flowers droop, crumble and go, like the seeds do */
 function wither(p){
@@ -1333,16 +1533,26 @@ function makeHeap(x,y,unit){
 /* a seed planted in compost grows into a larger glowing flower */
 function sowHeap(p,fromSeed){
   if(!plants.has(p)||p.st!=='heap')return;
+  if(emit('heap:sow',{p,fromSeed:!!fromSeed}))return;
   TK.discover('glow-flower');
   p.st='glowgrow';p.el.classList.remove('act');clearTimeout(p.t);
-  const cv=p.el;$('#glows').appendChild(cv);cv.width=GW;cv.height=GH;cv.style.width=GW*PX+'px';cv.style.height=GH*PX+'px';p.pw=GW;p.gr=GR;plantEl(p);
+  const cv=p.el;glowBox(p);
   if(!fromSeed){seeds++;setCount();buddyPlant()}
   let i=0;const tick=()=>{if(!plants.has(p))return;drawGlow(cv,i,false,0);i++;
     if(i<4)p.t=setTimeout(tick,reduce?0:650);
-    else{p.st='glow';cv.classList.add('act');let ph=0;if(!reduce)p.gt=setInterval(()=>{if(!p.pulled)drawGlow(cv,3,false,ph^=1)},450)}};
+    else glowOn(p)};
   tick();
 }
-function dropPlant(p){clearInterval(p.gt);clearTimeout(p.t);clearTimeout(p.g);clearTimeout(p.w);p.el.remove();plants.delete(p)}
+function glowBox(p){const cv=p.el;$('#glows').appendChild(cv);cv.width=GW;cv.height=GH;cv.style.width=GW*PX+'px';cv.style.height=GH*PX+'px';p.pw=GW;p.gr=GR;plantEl(p)}
+function glowOn(p){p.st='glow';p.el.classList.add('act');let ph=0;if(!reduce)p.gt=setInterval(()=>{if(!p.pulled)drawPlant(p.el,'glow',3,p.col,false,ph^=1)},450)}
+/* a plant put back as it was: no fall, no count, no event (discover/desk/garden.js) */
+function regrow(st,x,y,col){
+  const el=document.createElement('canvas');el.width=PW;el.height=PH;el.className='pl act';
+  const p={el,x,y,st,col,t:0,g:0,w:0,fate:'sprout'};plantEl(p);$('#seeds').appendChild(el);plants.add(p);
+  if(st==='seed')p.g=setTimeout(()=>sprout(p),3000+Math.random()*4000);
+  if(st==='glow'){glowBox(p);drawGlow(el,3,false,0);glowOn(p)}else drawPlant(el,st,finalFrame(p),col,false);
+  return p}
+function dropPlant(p){clearInterval(p.gt);clearTimeout(p.t);clearTimeout(p.g);clearTimeout(p.w);p.el.remove();if(plants.delete(p))emit('plant:gone',{p})}
 function setCount(){const b=$('#ns');b.textContent=seeds;$('#ind-s').classList.toggle('zero',seeds===0);b.classList.remove('pop');void b.offsetWidth;if(!reduce)b.classList.add('pop');stage()}
 function clearSeeds(){[...plants].forEach(dropPlant);seeds=0;setCount()}
 function overBuddy(e){if(buddy.hidden)return false;const r=buddy.getBoundingClientRect();return e.clientX>r.left-10&&e.clientX<r.right+10&&e.clientY>r.top-10&&e.clientY<r.bottom+10}
@@ -1350,16 +1560,35 @@ const SWG=2600;
 function Swing(L,damp,max=1.3){return {th:0,om:0,step(dt,ax){const a=-(SWG/L)*Math.sin(this.th)-(ax/L)*Math.cos(this.th)-damp*this.om;this.om+=a*dt;this.th+=this.om*dt;
   if(this.th>max){this.th=max;this.om*=-.3}if(this.th<-max){this.th=-max;this.om*=-.3}return this.th}}}
 const rotQ=th=>Math.round(-th*180/Math.PI/3)*3;
+/* food in the hand: he looks up at it and his mouth opens, wider as it comes near and widest when it is over him (then true). fits: something to wear, not to eat. null = taken away */
+let lureN=0;
+const mouthPt=()=>{const r=bcv.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height*.8}};
+function lure(pt,fits){
+  let n=0,over=false;
+  if(pt&&!buddy.hidden&&!carry&&!bdrag&&!diving&&!BS.sleep&&!buddy.classList.contains('falling')){const m=mouthPt(),d=Math.hypot(pt.clientX-m.x,pt.clientY-m.y);over=overBuddy(pt);n=over?6:d<200?4:d<320?2:0}
+  if(n===lureN)return over;
+  if(n){if(!lureN){stopDance();endFidget();clearTimeout(seqT);seq=[]}Object.assign(BS,RESET,{lv:n>4?'T2':n>2?'T1':0,happy:1},fits?{face:n>2?'awe':0}:{gape:n})}
+  else Object.assign(BS,RESET);
+  lureN=n;bRender();return over;
+}
+/* what he is given goes in: a copy of it shrinks into the open mouth */
+function feedFly(el){
+  if(reduce)return;const r=el.getBoundingClientRect(),c=el.cloneNode(),m=mouthPt();c.getContext('2d').drawImage(el,0,0);c.className='fdf';
+  c.style.cssText=`left:${Math.round(r.left)}px;top:${Math.round(r.top)}px;width:${Math.round(r.width)}px;height:${Math.round(r.height)}px`;document.body.appendChild(c);
+  const dx=m.x-r.left-r.width/2,dy=m.y-r.top-r.height/2;
+  anim(170,k=>{const q=Math.floor(k*5)/5;c.style.transform=`translate(${Math.round(dx*q)}px,${Math.round(dy*q-26*q*(1-q))}px) scale(${1-.7*q})`}).then(()=>c.remove());
+}
+/* open wide, snap shut, two chews, gulp */
+const chomp=()=>[[{...RESET,lv:'T2',gape:6,happy:1},180],[{lv:'S3',gape:0,happy:0,face:'chew1'},90,false,()=>{const m=mouthPt();burstAt(m.x,m.y,6)}],[{lv:'S1'},100],[{lv:0,face:'chew2'},140],[{lv:'S1',face:'chew1'},140],[{lv:0,face:'chew2'},140],[{lv:'S1',face:0,blink:1},90],[{lv:'T1',blink:0},100],[{lv:0},60]];
 function eat(p){
-  const kind=p.st;dropPlant(p);bump(kind==='sprout'?'sprouts':'flowers');
+  const kind=p.st;feedFly(p.el);lureN=0;dropPlant(p);emit('plant:eat',{p,kind});bump(kind==='sprout'?'sprouts':'flowers');
   TK.discover(kind==='glow'?'glow-eat':kind==='bloom'?'eat-flower':'eat-sprout');
   if(kind==='glow'){eatGlow();return}
-  const chomp=[[{f:'squash',mouth:1,happy:0,face:0},110],[{f:'idle',mouth:0},90],[{f:'squash',mouth:1},110]];
-  const reset=[{face:0,dx:0,heart:0,happy:0,hop:0,mouth:0,f:'idle'},0];
-  if(reduce){BS.face=kind==='bloom'?'love':'yuck';bRender();setTimeout(()=>{Object.assign(BS,reset[0]);bRender()},1400);return}
-  sayOnce(kind==='bloom'?'bloom':'sprout',kind==='bloom'?'Aww, for me? Thanks!':'Blegh. Too leafy.',2200);
-  if(kind==='bloom')play([...chomp,[{f:'stretch',mouth:0,face:'love',happy:1,hop:3,heart:1},130],[{f:'idle',hop:0,heart:2},120],[{f:'stretch',hop:3,heart:3},130],[{f:'idle',hop:0,heart:1},120],[{f:'stretch',hop:3,heart:2},130],[{f:'idle',hop:0,heart:0},1100],reset]);
-  else play([...chomp,[{f:'idle',mouth:0,face:'yuck',happy:0,dx:-1},100],[{dx:1},100],[{dx:-1},100],[{dx:1},100],[{dx:-1},100],[{dx:1},100],[{dx:0},1100],reset]);
+  const reset=[RESET,0];
+  if(reduce){Object.assign(BS,RESET);if(kind==='bloom')BS.heart=2;BS.face=kind==='bloom'?'love':'yuck';bRender();setTimeout(()=>{Object.assign(BS,reset[0]);bRender()},1400);return}
+  const say=()=>sayOnce(kind==='bloom'?'bloom':'sprout',kind==='bloom'?'Aww, for me? Thanks!':'Blegh. Too leafy.',2200);
+  if(kind==='bloom')play([...chomp(),[{f:'stretch',mouth:0,face:'love',happy:1,hop:3,heart:1},130,false,say],[{f:'squash',hop:0,heart:2},60],[{f:'idle'},60],[{f:'stretch',hop:3,heart:3},130],[{f:'squash',hop:0,heart:1},60],[{f:'idle'},60],[{f:'stretch',hop:3,heart:2},130],[{f:'squash',hop:0,heart:0},70],[{f:'idle'},1100],reset]);
+  else play([...chomp(),[{f:'idle',mouth:0,face:'yuck',happy:0,dx:-1},100,false,say],[{dx:1},100],[{dx:-1},100],[{dx:1},100],[{dx:-1},100],[{dx:1},100],[{dx:0},1100],reset]);
 }
 /* a seed fed to the mascot: he chews, makes a face, and spits it out; it lands nearby and replants */
 function spit(p){
@@ -1367,12 +1596,12 @@ function spit(p){
   const r=buddy.getBoundingClientRect(),dr=desk.getBoundingClientRect(),el=p.el;
   const mx=r.left+r.width/2-dr.left,my=r.top+r.height*.62-dr.top,side=Math.random()<.5?-1:1;
   const land=Math.max(24,Math.min(desk.clientWidth-140,mx+side*(110+Math.random()*80))),ly=Math.min(desk.clientHeight-12,Math.max(60,r.top-dr.top+FEET()-4));
-  p.pulled=true;el.classList.remove('act');
+  p.pulled=true;el.classList.remove('act');feedFly(el);lureN=0;Object.assign(BS,RESET);
   const done=()=>{el.style.transform='';p.x=land;p.y=ly;p.pulled=false;freeSpot(p);drawPlant(el,'seed',4,p.col,false);el.style.visibility='';el.classList.add('act');if(!reduce)burst(p.x,p.y,22)};
   if(reduce){sayOnce('spit','Ptoo!',1100);done();return}
   el.style.visibility='hidden';
-  const chew=[[{f:'squash',mouth:1,happy:0,face:0},110],[{f:'idle',mouth:0},90],[{f:'squash',mouth:1},110],[{f:'idle',mouth:0},90],[{f:'squash',mouth:1},110],[{f:'idle',mouth:0,face:'yuck',dx:-1},140],[{dx:1},100]];
-  play([...chew,[{f:'stretch',mouth:1,face:0,dx:0},300],[RESET,0]]);
+  const chew=[...chomp().slice(0,6),[{lv:0,mouth:0,face:'yuck',dx:-1},140],[{dx:1},100],[{dx:0,lv:'S2',face:'strain'},160]];
+  play([...chew,[{lv:'T2',gape:2,face:0,dx:0},300],[RESET,0]]);
   setTimeout(()=>{
     sayOnce('spit','Ptoo!',1100);drawPlant(el,'seed',4,p.col,true);p.x=mx;p.y=my;plantEl(p);el.style.visibility='';
     const t0=performance.now(),D=560,f=t=>{const k=Math.min(1,(t-t0)/D);p.x=mx+(land-mx)*k;p.y=my+(ly-my)*k-4*90*k*(1-k);plantEl(p);el.style.transform='rotate('+Math.round(k*720)+'deg)';
@@ -1383,12 +1612,11 @@ function spit(p){
 const AWE_LINE='Sometimes even discarded ideas can become something even greater with the right care and time';
 /* the glowing flower: eyes dilate, mouth drops, a line, and about two seconds later he dances for five */
 function eatGlow(){
-  const chomp=[[{f:'squash',mouth:1,happy:0,face:0},110],[{f:'idle',mouth:0},90],[{f:'squash',mouth:1},110]];
   const awe=[{f:'stretch',face:'awe',mouth:0,happy:0,hop:0,dx:0,heart:0},0];
-  if(reduce){Object.assign(BS,awe[0]);bRender();sayOnce('awe',AWE_LINE,6000);setTimeout(()=>{Object.assign(BS,RESET);bRender()},4000);return}
-  play([...chomp,awe]);
-  setTimeout(()=>{sayOnce('awe',AWE_LINE,3200)},330);
-  setTimeout(()=>dance(5200),330+AWE_LINE.length*15+2000);
+  if(reduce){Object.assign(BS,RESET,awe[0]);bRender();sayOnce('awe',AWE_LINE,6000);setTimeout(()=>{Object.assign(BS,RESET);bRender()},4000);return}
+  play([...chomp(),awe]);const ate=chomp().reduce((a,c)=>a+c[1],20);
+  setTimeout(()=>{sayOnce('awe',AWE_LINE,3200)},ate);
+  setTimeout(()=>dance(5200),ate+AWE_LINE.length*15+2000);
 }
 const finalFrame=p=>p.st==='bloom'?2:p.st==='seed'?4:p.st==='heap'?0:3;
 /* what is under the pointer: the Trash icon or an open Trash window (not the thing being dragged) */
@@ -1410,7 +1638,7 @@ function updCompost(){
 function updTrashCount(){const n=$$('.item:not([hidden])',WIN.trash.el).length,cell=$('.wfoot span',WIN.trash.el);cell.textContent=n+(n===1?' item':' items');cell.dataset.rest=cell.textContent}
 function compostInfo(){const a=[['seed','seed'],['sprout','sprout'],['flower','flower']].filter(([k])=>compost[k]).map(([k,w])=>compost[k]+' '+w+(compost[k]>1?'s':''));return 'Compost: '+(a.join(', ')||'empty')}
 function toCompost(p){
-  const k=p.st==='bloom'||p.st==='glow'?'flower':p.st==='heap'?p.unit:p.st;dropPlant(p);compost[k]++;updCompost();TK.discover('compost');
+  const k=p.st==='bloom'||p.st==='glow'?'flower':p.st==='heap'?p.unit:p.st;dropPlant(p);compost[k]++;updCompost();TK.discover('compost');emit('plant:compost',{p,kind:k});
   const ic=$('#ic-trash .ic');if(ic&&!reduce){ic.classList.remove('pop2');void ic.offsetWidth;ic.classList.add('pop2')}
   if(!reduce)burst(p.x,p.y,18);
 }
@@ -1437,9 +1665,9 @@ const plantDown=e=>{
       moved=true;clearTimeout(p.t);p.pulled=true;drawPlant(el,p.st,finalFrame(p),p.col,true);
       el.classList.add('drag');unlift=liftPlant(el,e.pointerId);el.style.transformOrigin=gx+'px '+gy+'px';sw=Swing(46,2.4);lt=performance.now();raf=requestAnimationFrame(sway)}
     const dw=desk.clientWidth,dh=desk.clientHeight;
-    p.x=Math.min(Math.max(ox+dx,12),dw-12);p.y=Math.min(Math.max(oy+dy,56),dh-8);plantEl(p);buddy.classList.toggle('hot',['seed','sprout','bloom','glow'].includes(p.st)&&overBuddy(ev));trashHot(overTrash(ev));gameHot(p.st!=='heap'&&gameTakes()&&overGame(ev))};
+    p.x=Math.min(Math.max(ox+dx,12),dw-12);p.y=Math.min(Math.max(oy+dy,56),dh-8);plantEl(p);lure(p.st==='heap'?null:ev);trashHot(overTrash(ev));gameHot(p.st!=='heap'&&gameTakes()&&overGame(ev))};
   const up=ev=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);
-    cancelAnimationFrame(raf);el.classList.remove('drag');if(unlift)unlift();el.style.transform='';el.style.transformOrigin='';buddy.classList.remove('hot');trashHot(false);gameHot(false);
+    cancelAnimationFrame(raf);el.classList.remove('drag');if(unlift)unlift();el.style.transform='';el.style.transformOrigin='';if(!moved||p.st==='heap'||!overBuddy(ev))lure(null);trashHot(false);gameHot(false);
     if(!moved){if(p.st==='sprout')bloom(p);else if(p.st==='heap')sowHeap(p);return}
     if(p.st!=='heap'&&gameTakes()&&overGame(ev)){const r=el.getBoundingClientRect();if(game.drop(p.st,r.left+r.width/2,r.bottom,p.col)){dropPlant(p);TK.discover('feed-game');return}}   /* refused (not lit yet, too many on the ground): it replants where it was let go */
     if(overTrash(ev)){toCompost(p);return}
@@ -1455,45 +1683,72 @@ const plantDown=e=>{
 let down=null,skipPlant=false;
 desk.addEventListener('pointerdown',e=>{
   if(skipPlant||e.target!==desk||e.button!==0){skipPlant=false;down=null;return}
-  down={x:e.clientX,y:e.clientY};selIcon(null);
+  down={x:e.clientX,y:e.clientY};selIcon(null);if(emit('desk:down',{e}))down=null;
 });
 desk.addEventListener('pointerup',e=>{
   if(!down||e.target!==desk)return;const d=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;
-  if(d>4)return;const r=desk.getBoundingClientRect();plant(e.clientX-r.left,e.clientY-r.top);
+  if(d>4)return;const r=desk.getBoundingClientRect();if(emit('desk:click',{e,x:e.clientX-r.left,y:e.clientY-r.top}))return;plant(e.clientX-r.left,e.clientY-r.top);
 });
 
 /* ================= mascot: 34x44 pixel sprite, frames stepped at low fps ================= */
 const buddy=$('#buddy'),bcv=$('#bcv'),bctx=bcv.getContext('2d');
 const BC={ink:INK,hi:'#FF9A8E',base:'#FF3333',tex:'#E2262C',sh:'#B3121B',eye:'#FFFFFF',cheek:'#FF8A92',mouth:'#6E0C12',stem:'#0F766E',leaf:'#3DCBB9',leaf2:'#2FB3A6',fc:'#FFD36B',shadow:'#032A2C'};
-const BS={f:'idle',blink:0,dir:[0,0],happy:0,stage:0,hop:0,sleep:0,hat:(h=>h==='none'?0:h)(PREF('tos_hat','none'))};
+const BS={f:'idle',blink:0,dir:[0,0],happy:0,stage:0,hop:0,sleep:0,so:1,ll:0,hat:(h=>h==='none'?0:h)(PREF('tos_hat','none'))};
 /* the sprite itself (grid, colours, drawMac, drawBuddy) lives in mascot/atlas.js; mascot/atlas.classic.js (tools/build_mascot.py) sets window.MASCOT before this file runs */
-const {drawBuddy}=window.MASCOT;
+const {drawBuddy,ACT}=window.MASCOT;   /* ACT: the acting frames shared with the game (mascot/anim_act.js) */
 let trapped=PREF('tos_wake_in','')==='1'&&PREF('tos_wake','')==='on';
 let gone=store.get('buddyGone')==='1';if(gone||trapped)buddy.hidden=true;
 const bRender=()=>drawBuddy(bctx,BS);
 function stage(){BS.stage=seeds>=100?4:seeds>=40?3:seeds>=10?2:seeds>=1?1:0;bRender()}
 let seq=[],seqT=0;
-function play(frames){if(reduce){Object.assign(BS,frames[frames.length-1][0]);bRender();return}clearTimeout(seqT);seq=frames.slice();step()}
-function step(){const f=seq.shift();if(!f)return;Object.assign(BS,f[0]);bRender();seqT=setTimeout(step,f[1])}
+/* frames: [look, ms, key pose, what else happens on it] */
+function play(frames){
+  endFidget();bcv.style.transform='';clearTimeout(seqT);
+  if(reduce){   /* no motion, but he still reacts: the key pose (the frame flagged third, else the longest held) stands for a moment, then the rest settle at once */
+    seq=[];let k=frames.findIndex(f=>f[2]);if(k<0){k=0;frames.forEach((f,i)=>{if(f[1]>frames[k][1])k=i})}
+    const set=fs=>{fs.forEach(f=>Object.assign(BS,f[0]));bRender()},rest=frames.slice(k+1);set(frames.slice(0,k+1));if(rest.length)seqT=setTimeout(set,600,rest);return}
+  seq=frames.slice();step()}
+function step(){const f=seq.shift();if(!f)return;Object.assign(BS,f[0]);if(f[3])f[3]();bRender();seqT=setTimeout(step,f[1])}
 /* effect sprites (mascot/anim_fx.js), anchored where FX_SPOT says on the rest body; on the wide squashed body the dust starts 1 px further out */
 const fxAt=(n,i,dx=0)=>{const S=window.MASCOT.FX_SPOT[n]||[0,0];return [n,i,S[0]+dx,S[1]]};   /* effect sprites return re-anchored to the new cell; until then a missing spot stamps nothing */
 const dustFx=(i,wide)=>[fxAt('dust',i,wide?1:0),fxAt('dustL',i,wide?-1:0)];
-function buddyPlant(){play([[{f:'squash',happy:1,sp:0,arms:[240,300]},70],[{f:'stretch',sp:2},70],[{f:'squash2',sp:1},70],[{f:'idle',sp:0},260],[{happy:0,arms:undefined},0]])}
+/* a seed goes in: down with both hands on the ground, then up */
+function buddyPlant(){if(carry)return;play([[{...RESET,pose:ACT.crouch,happy:1,sp:0},130,true],[{pose:0,f:'stretch',sp:2},70],[{f:'squash2',sp:1},70],[{f:'idle',sp:0},260],[{happy:0,arms:undefined},0]])}
 /* ================= mascot: speech bubbles, click reactions, scared at the close button, hang and drop ================= */
 const bub=$('#bub');let bubT=0,bubI=0,clickN=0,clickAt=-1e9,BUBBLE_P=.2,waitShown=false,speakN=0,waitSeen=false,oofSeen=false;
-function hideBub(){clearTimeout(bubT);clearInterval(bubI);bub.className='';buddy.classList.remove('talk')}
+/* on a phone, with a window up, he only visits: up from the bottom edge in three steps and down the same way
+   (os.css, html.phw), and the first scroll sends him off */
+let sinkT=0;
+const visiting=()=>!reduce&&isMobile()&&buddy.classList.contains('talk')&&document.documentElement.classList.contains('phw');
+/* a window's hello belongs to that window: on a phone it leaves with it (openWin, closeWin) */
+let helloUp=false;
+const helloAway=()=>{if(helloUp&&isMobile())hideBub()};
+function hideBub(){helloUp=false;clearTimeout(bubT);clearInterval(bubI);bub.className='';if(sinkT)return;
+  if(!visiting()){buddy.classList.remove('talk');return}
+  buddy.classList.add('sink');sinkT=setTimeout(()=>{sinkT=0;buddy.classList.remove('talk','sink')},180)}
+document.addEventListener('scroll',()=>{if(isMobile()&&buddy.classList.contains('talk')&&document.documentElement.classList.contains('phw'))hideBub()},{capture:true,passive:true});
 function speak(text,ms=2400,force,scr){
   if(buddy.hidden||carry)return false;if(!force&&Math.random()>=BUBBLE_P)return false;hideBub();speakN++;
+  clearTimeout(sinkT);sinkT=0;buddy.classList.remove('sink');
   bub.innerHTML='<span class="bg"></span><span class="bt"></span>';const g=$('.bg',bub),t=$('.bt',bub);g.textContent=text;
   bub.className='on';buddy.classList.add('talk');
   const r=buddy.getBoundingClientRect(),dr=desk.getBoundingClientRect(),w=bub.offsetWidth,h=bub.offsetHeight,mid=r.left+r.width/2;
   let dx=0;if(mid-w/2<dr.left+8)dx=dr.left+8-(mid-w/2);if(mid+w/2>dr.right-8)dx=dr.right-8-(mid+w/2);
   bub.style.setProperty('--bx',Math.round(dx)+'px');
   bub.classList.toggle('below',r.top+bcv.offsetHeight*TIPROW/CELL_H-h-16<dr.top+28);
+  clearIcons(bub,dx,mid,w);
   if(reduce){t.textContent=text}
   else if(scr){let f=0;const F=15;bubI=setInterval(()=>{f++;const k=Math.floor(f/F*text.length);t.textContent=text.split('').map((c,i)=>i<k||c===' '?c:SCR[(Math.random()*SCR.length)|0]).join('');if(f>=F){clearInterval(bubI);t.textContent=text}},40)}
   else{let i=0;bubI=setInterval(()=>{i+=2;t.textContent=text.slice(0,i);if(i>=text.length)clearInterval(bubI)},30)}
   bubT=setTimeout(hideBub,ms+(reduce?0:text.length*30));return true;
+}
+/* keep a bubble off the desktop icons (View sits right beside his corner): slide it to the clear side, no further than its tail can still reach him */
+function clearIcons(el,dx,mid,w){
+  if(isMobile())return;const max=w/2-14;
+  $$('.icon .ic,.icon .lb',desk).forEach(n=>{const q=n.getBoundingClientRect(),b=el.getBoundingClientRect();
+    if(!q.width||q.bottom<=b.top||q.top>=b.bottom||q.right<=b.left-4||q.left>=b.right+4)return;
+    dx+=q.left+q.width/2>mid?q.left-6-b.right:q.right+6-b.left;
+    dx=Math.max(-max,Math.min(max,dx));el.style.setProperty('--bx',Math.round(dx)+'px')});
 }
 /* each line the mascot says for something he is given is said once per page load; after that he just reacts */
 const saidOnce=new Set();
@@ -1502,43 +1757,71 @@ const clampBuddy=()=>{if(!buddy.style.left)return;const dw=desk.clientWidth,dh=d
   buddy.style.left=Math.round(Math.min(Math.max(parseFloat(buddy.style.left),-bw*.3),dw-bw*.7))+'px';buddy.style.top=Math.round(Math.min(Math.max(parseFloat(buddy.style.top),24),dh-bh*.6))+'px'};
 const saveBuddy=()=>store.set('buddyPos',JSON.stringify({l:buddy.style.left,t:buddy.style.top}));
 try{const bp=JSON.parse(store.get('buddyPos')||'null');if(bp){buddy.style.right='auto';buddy.style.bottom='auto';buddy.style.left=bp.l;buddy.style.top=bp.t;clampBuddy()}}catch(_){}
-const RESET={face:0,dx:0,heart:0,happy:0,hop:0,mouth:0,q:0,sweat:0,air:0,hold:0,gape:0,lv:0,ft:0,lean:0,pose:0,flip:0,lid:0,fx:0,sw:0,arms:undefined,f:'idle'};   /* arms: screen angles [left,right] in degrees (0 right, 90 up, 180 left, 270 down); undefined = the resting pair, [false,false] = none */
+const RESET={face:0,dx:0,heart:0,happy:0,hop:0,mouth:0,q:0,sweat:0,air:0,hold:0,gape:0,lv:0,ft:0,lean:0,pose:0,flip:0,lid:0,fx:0,sw:0,arms:undefined,lf:0,turn:0,kick:0,f:'idle'};   /* arms: screen angles [left,right] in degrees (0 right, 90 up, 180 left, 270 down); undefined = the resting pair, [false,false] = none */
 /* clicked, not dragged */
 function huh(px){
   bump('clicks');const said=discoveryClick();const now=performance.now();
+  if(emit('mascot:poke',{x:px}))return;
   /* the four click lines are spaced out (at least 6 s apart), each is said once, and then it stays quiet */
   const L=["Huh? Oh, it's you again.","Careful. I'm a seed, not a stress ball.","That's one way to say hello.","Keep it up and I'll start charging per poke."];
   if(!said&&clickN<L.length&&now-clickAt>6000&&speak(L[clickN])){clickN++;clickAt=now}
   /* a poke: he squashes away from the side he was poked on, rebounds, then stands with the huh look (mascot/anim_ground.js 2, 3; flip when poked from the right) */
   const r=buddy.getBoundingClientRect(),o={flip:px!=null&&px>r.left+r.width/2?1:0,face:'huh',happy:0,hop:0,air:0,bv:0};
-  play([[{...o,pose:'ground:2',arms:[150,30]},110],[{...o,pose:'ground:3',arms:[190,350]},150],[{face:'huh',pose:0,lv:0,ft:0,flip:0,f:'idle',arms:undefined},1550],[RESET,0]]);
+  play([[{...o,pose:'ground:2',arms:[150,30]},110,true],[{...o,pose:'ground:3',arms:[190,350]},150],[{face:'huh',pose:0,lv:0,ft:0,flip:0,f:'idle',arms:undefined},1550],[RESET,0]]);
 }
 /* dancing (after the glowing flower): about five seconds of hops, shuffles and hearts */
-let danceRaf=0;
-function stopDance(){cancelAnimationFrame(danceRaf);danceRaf=0;bcv.style.transform=''}
+let danceSeq=null,danceT=0;
+function stopDance(){
+  bcv.style.transform='';
+  const on=danceT||(danceSeq&&seq===danceSeq&&seq.length);clearTimeout(danceT);danceT=0;danceSeq=null;
+  if(on){clearTimeout(seqT);seq=[];Object.assign(BS,RESET);bRender()}
+}
 function dance(ms=5200){
   stopDance();if(buddy.hidden||carry||bdrag)return;
-  /* eight hand-drawn frames (mascot/anim_dance.js): plant, crouch, hop, peak, land, hop, peak, settle: a 1080 ms loop of bounce and sway; no canvas rotation or sliding */
   const base={flip:0,happy:1,face:0,mouth:0,hop:0,dx:0,air:0,bv:0};
   /* a bounce-and-sway built from parts: body levels (squash, stretch), feet poses (lifting alternately) and arms swinging all around the body (mascot/arms.js) */
-  const BEAT=[{lv:'rest',ft:'stand',arms:[210,330]},{lv:'S2',ft:'together',arms:[240,300]},{lv:'T2',ft:'tuck',arms:[150,30]},{lv:'T1',ft:'liftL',arms:[150,30]},{lv:'S2',ft:'splay',arms:[180,0]},{lv:'T2',ft:'tuck',arms:[150,30]},{lv:'T1',ft:'liftR',arms:[150,30]},{lv:'S1',ft:'stand',arms:[190,350]}];
-  if(reduce){Object.assign(BS,base,BEAT[0],{heart:1});bRender();setTimeout(()=>{Object.assign(BS,RESET);bRender()},Math.min(ms,2400));return}
-  const D=[150,120,120,150,130,120,150,140],frames=[];
-  for(let t=0;t<ms;t+=1080)D.forEach((h,i)=>frames.push([{...base,...BEAT[i],fx:i>=3&&i<=5?[fxAt('heart',i-3)]:[fxAt('note',i%2)]},h]));
-  frames.push([RESET,0]);play(frames);
+  /* two steps to the side, then a real hop (off the ground, no shadow), and the same back again. [look, ms, x, y]: how far the canvas stands from his spot, in art px */
+  const SIDE=[[{lv:'T1',ft:'liftR',arms:[180,30]},130,2,0],[{lv:'S1',ft:'splay',arms:[180,0]},110,5,0],[{lv:'T1',ft:'liftR',arms:[180,30]},130,7,0],[{lv:'S1',ft:'stand',arms:[180,0]},110,9,0],
+   [{pose:ACT.crouch,arms:undefined},110,9,0],[{lv:'T2',ft:'tuck',arms:[150,30],air:1},70,8,-6],[{lv:'T1',ft:'tuck',arms:[150,30],air:1},150,7,-10],[{lv:'T2',ft:'spread',arms:[150,30],air:1},70,6,-5],[{lv:'S2',ft:'splay',arms:[180,0]},100,6,0],[{lv:'rest',ft:'stand',arms:[210,330]},100,6,0]];
+  const flipArms=a=>a&&[180-a[1],180-a[0]],FT={liftR:'liftL'};
+  const LOOP=[...SIDE,...SIDE.map(([l,ms,x,y])=>[{...l,arms:flipArms(l.arms),ft:FT[l.ft]||l.ft},ms,6-x,y])];
+  if(reduce){Object.assign(BS,RESET,base,{lv:'T1',ft:'liftR',arms:[150,30],heart:1});bRender();danceT=setTimeout(()=>{danceT=0;Object.assign(BS,RESET);bRender()},Math.min(ms,2400));return}
+  const sc=bcv.offsetWidth/CELL_W,frames=[];let t=0;
+  while(t<ms)LOOP.forEach(([l,h,x,y],i)=>{const j=i%10;t+=h;frames.push([{...base,pose:0,lv:0,ft:0,...l,fx:j>=5&&j<=7?[fxAt('heart',j-5)]:[fxAt('noteC',(i>>1)%2)]},h,false,()=>{bcv.style.transform=x||y?`translate(${x*sc}px,${y*sc}px)`:''}])});
+  frames.push([RESET,0,false,()=>{bcv.style.transform=''}]);play(frames);danceSeq=seq;
 }
 /* re-enabled: happy for a moment */
 function setMascot(on){
-  buddy.hidden=!on||trapped;store.set('buddyGone',on?'0':'1');syncMascotCP();
-  if(!on||trapped){hideBub();return}
-  clearBye();nudgeLogo(false);
+  const at=!on&&!buddy.hidden?buddy.getBoundingClientRect():null;
+  buddy.hidden=!on||trapped;store.set('buddyGone',on?'0':'1');syncMascotCP();emit(on?'mascot:show':'mascot:hide',{});
+  if(!on||trapped){hideBub();if(at)walkOff(at);return}
+  if(leaving){leaving.remove();leaving=null}clearBye();nudgeLogo(false);
   requestAnimationFrame(()=>{clampBuddy();speak("I'm back!");
-    play([[{f:'squash',happy:1},90],[{f:'stretch',hop:4,happy:1,arms:[150,30]},110],[{f:'idle',hop:0,happy:1,arms:[150,30]},110],[{f:'stretch',hop:4,arms:[150,30]},110],[{f:'idle',hop:0,heart:1,arms:undefined},700],[RESET,0]])});
+    play([[{f:'squash',happy:1},90],[{f:'stretch',hop:4,happy:1,arms:[150,30]},110],[{f:'squash',hop:0},60],[{f:'idle',happy:1},60],[{f:'stretch',hop:4,arms:[150,30]},110],[{f:'squash',hop:0},60],[{f:'idle',heart:1,arms:undefined},700],[RESET,0]])});
+}
+/* switched off, he leaves on foot: only a picture of him (he is already gone) stands there a moment, trudges to the nearer side of the screen, looks back once,
+   drops off any ledge on the way, and is off the screen */
+let leaving=null;
+async function walkOff(at){
+  if(leaving)leaving.remove();leaving=null;if(reduce||!at.width)return;
+  const c=leaving=document.createElement('canvas'),x=c.getContext('2d'),dr=desk.getBoundingClientRect(),sc=at.width/CELL_W,fo=at.height*SOLE/CELL_H,floor=dr.height-8-at.height+fo;
+  c.width=CELL_W;c.height=CELL_H;c.className='bgo';c.setAttribute('aria-hidden','true');c.style.cssText=`width:${at.width}px;height:${at.height}px`;desk.appendChild(c);
+  const d=at.left+at.width/2<dr.left+dr.width/2?-1:1,flip=d<0?1:0,base={hat:BS.hat,mask:BS.mask,stage:BS.stage,so:1,face:'worry',lf:'droop',dir:[0,1],flip};
+  let L=at.left-dr.left,T=at.top-dr.top;
+  const draw=l=>{drawBuddy(x,{...base,...l});c.style.left=Math.round(L)+'px';c.style.top=Math.round(T)+'px'},here=()=>leaving===c;
+  const under=()=>{const q=ledges(L+at.width/2,T+fo)[0];return q&&q.y<floor?q.y:floor};
+  draw({lv:'S1',ft:'stand',flip:0});await wait(650);
+  for(let k=0;here()&&L<dr.width&&L>-at.width;k++){
+    if(k===5&&(d>0?dr.width-L:L+at.width)>6*sc*6){draw({pose:ACT.back0,dir:[-d,0]});await wait(520)}
+    draw({pose:ACT['run'+(k&7)],turn:2,air:1});await wait(95);L+=d*6*sc;
+    if(here()&&under()>T+fo+4){let v=0,to=under(),n=0;while(here()&&T+fo<to){v+=2;T=Math.min(to-fo,T+v*3);draw({pose:ACT['flail'+((n++>>2)&3)],face:'scared',lf:'u1',air:1});await nextFrame()}draw({pose:ACT.crouch});await wait(160)}
+  }
+  c.remove();if(here())leaving=null;
 }
 /* holding the close button: scared */
 const bx=$('#bx');let scT=0,holdX=false;
 function scare(on){clearInterval(scT);scT=0;
-  if(on){let k=0;Object.assign(BS,{face:'scared',sw:1,lv:'S3',ft:'pigeon',arms:[250,290],flip:0,air:0,bv:0});bRender();if(!reduce)scT=setInterval(()=>{BS.bv=(k++%2)?1:0;BS.dx=(k%2)?1:-1;bRender()},70)}   /* the cower and its shiver (mascot/anim_ground.js 6, 7) */
+  if(on){stopDance();endFidget();clearTimeout(seqT);seq=[];Object.assign(BS,RESET,{pose:ACT.cower,face:'fretR',sw:1});bRender();if(!reduce)scT=setInterval(()=>{BS.dx=BS.dx?0:1;bRender()},70)}   /* small, both hands at his mouth, eyes on the button, shivering */
   else{Object.assign(BS,RESET);bRender()}}
 bx.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.stopPropagation();holdX=true;scare(true);waitShown=speak('Wait, wait, wait!',60000,!waitSeen);waitSeen=true});
 ['pointerleave','pointercancel'].forEach(t=>bx.addEventListener(t,()=>{if(!holdX)return;holdX=false;scare(false);if(waitShown)speak('Phew!',1000,true);waitShown=false}));
@@ -1554,6 +1837,7 @@ function goodbye(at){
   let dx=0;if(mid-w/2<dr.left+8)dx=dr.left+8-(mid-w/2);if(mid+w/2>dr.right-8)dx=dr.right-8-(mid+w/2);
   bye.style.setProperty('--bx',Math.round(dx)+'px');bye.style.left=Math.round(mid-dr.left)+'px';
   bye.style.top=Math.round(Math.max(at.top+at.height*.38-dr.top,h+30))+'px';
+  clearIcons(bye,dx,mid,w);
   if(reduce)t.textContent=text;else{let i=0;byeI=setInterval(()=>{i+=2;t.textContent=text.slice(0,i);if(i>=text.length)clearInterval(byeI)},30)}
   byeT=setTimeout(clearBye,6500+(reduce?0:text.length*30));
   const lg=$('#logo');nudgeLogo(true);
@@ -1568,7 +1852,8 @@ let bdrag=null,carry=null,diving=false;
    th > 0 swings the body to the right. The thresholds sit midway between the frames and have a gap each way (hysteresis) so a damped swing hovering at a threshold does not flicker. */
 const LEANUP=[.105,.32,.57],LEANDN=[.075,.29,.54];
 function leanFor(th,cur){const a=Math.abs(th);let n=Math.abs(cur);while(n<3&&a>=LEANUP[n])n++;while(n>0&&a<LEANDN[n-1])n--;return n&&th<0?-n:n}
-function carryPose(n){Object.assign(BS,n?{pose:'lean:'+(Math.abs(n)-1),flip:n<0?1:0,lv:0,ft:0,arms:undefined}:{pose:0,flip:0,lv:'T3',ft:'dangle',arms:undefined});bRender()}
+/* kick: which shoe is pulled up (he treads air); calm: held still for a while, so the open mouth closes to a worried one */
+function carryPose(n,kick=0,calm=reduce){Object.assign(BS,n?{pose:'lean:'+(Math.abs(n)-1),flip:n<0?1:0,lv:0,ft:0,arms:undefined}:{pose:0,flip:0,lv:'T3',ft:'dangle',arms:undefined},{kick,face:calm?'fretU':'fleeU'});bRender()}
 /* where the hold point (the neck) sits on the canvas, in art pixels: the upright hang holds it at the centre of pixel (16,19); each lean frame states its own pixel; all are pixel centres, so a pose change never shifts it */
 function neckAt(n){const a=Math.abs(n),M=window.MASCOT;   /* the hold point is the head tip's cap centre (tip.x+2, tip.y+.5); mirrored: W-(tip.x+2) */
   if(!a||!M.ANIM_LEAN.frames[a-1]){const t=M.BODY.T3.tip;return[t[0]+2,t[1]+.5]}
@@ -1582,7 +1867,9 @@ function carryLoop(t){
   const nx=c.px+(tx-c.px)*k,ny=c.py+(ty-c.py)*k,vx=(nx-c.px)/Math.max(dt,.001);
   c.ax=c.ax*.6+Math.max(-12000,Math.min(12000,(vx-c.vx)/Math.max(dt,.001)))*.28;c.vx=vx;c.px=nx;c.py=ny;
   let rem=dt;while(rem>0){const h=Math.min(rem,.008);c.sw.step(h,c.ax);rem-=h}
-  const n=reduce||window.MASCOT.ANIM_LEAN.frames.length<3?0:leanFor(c.sw.th,c.lean);   /* no swing under reduced motion: the upright hang only */if(n!==c.lean){c.lean=n;carryPose(n)}
+  const n=reduce||window.MASCOT.ANIM_LEAN.frames.length<3?0:leanFor(c.sw.th,c.lean);   /* no swing or kicking under reduced motion: the upright hang only */
+  if(n||Math.hypot(tx-c.px,ty-c.py)>3)c.still=t;const calm=reduce||t-(c.still||(c.still=t))>1000,kick=reduce?0:1+(Math.floor(t/(calm?300:110))&1),key=n+'|'+kick+calm;
+  if(key!==c.key){c.key=key;c.lean=n;carryPose(n,kick,calm)}
   carryPlace(c,dr);trashHot(bodyOverTrash()||overTrash({clientX:c.cx,clientY:c.cy-4}));
   c.raf=requestAnimationFrame(carryLoop);
 }
@@ -1606,9 +1893,23 @@ function ledgeNow(p){
   if(p.kind==='foot'){if(el.classList.contains('shaded'))return null;const f=$('.wfoot',el);return {y:(f?f.getBoundingClientRect().top:r.bottom-10)-dr.top,x0:r.left-dr.left,w:r.width,z:BUDDY_TOP}}
   return {y:r.top-dr.top,x0:r.left-dr.left,w:r.width,z:BUDDY_TOP};
 }
+/* the leaf is a small flag on a loose spring: it trails him when he moves and swings past when he stops (the game's numbers: game/gait.js). Asleep unless he moves or is knocked */
+const LF={x:0,y:0,u:0,v:0,l:null,t:0,at:0,on:false};
+function leafKick(u,v){if(reduce)return;LF.u+=u;LF.v+=v;LF.on=true}
+function leafTick(now){
+  const l=parseFloat(buddy.style.left),t=parseFloat(buddy.style.top),n=Math.max(1,Math.min(4,Math.round((now-LF.at)/16.7))),sc=isMobile()?2:3;LF.at=now;
+  let vx=0,vy=0;if(l===l&&t===t){if(LF.l!==null){vx=(l-LF.l)/sc/n;vy=(t-LF.t)/sc/n}LF.l=l;LF.t=t}
+  if(!vx&&!vy&&!LF.on||reduce||buddy.hidden)return;
+  const cl=v=>Math.max(-3,Math.min(3,v)),tx=cl(-vx*1.7),ty=cl(-vy*.9);
+  for(let i=0;i<n;i++){LF.u=(LF.u+(tx-LF.x)*.09)*.86;LF.x+=LF.u;LF.v=(LF.v+(ty-LF.y)*.2)*.74;LF.y+=LF.v}
+  LF.on=!!(vx||vy)||Math.abs(LF.x)+Math.abs(LF.y)+Math.abs(LF.u)+Math.abs(LF.v)>.08;
+  const x=LF.x*(BS.flip?-1:1),y=LF.y,b=Math.floor(now/66)&1,s=!LF.on?0:y<-1.4?(b?'u1':'u2'):y>1.4?'d1':x<-1.7?(b?'b2':'b3'):x<-.7?'b1':x>.9?'f1':0;
+  if(!fidget&&s!==BS.lf){BS.lf=s;bRender()}
+}
 /* stays attached while its support moves; falls if the support goes away */
 function perchTick(){
   requestAnimationFrame(perchTick);
+  leafTick(performance.now());
   if(buddy.classList.contains('falling')&&performance.now()-fallStart>4000){buddy.classList.remove('falling');BS.air=0;bRender()}
   if(!perch||buddy.hidden||carry||buddy.classList.contains('falling'))return;
   const L=ledgeNow(perch);
@@ -1626,28 +1927,59 @@ function dropBuddy(){
   let floor=dr.height-8-bh+fo,target=null;
   const c=ledges(cx,top+fo);if(c.length&&c[0].y<floor){floor=c[0].y;target=c[0]}
   buddy.style.zIndex='';buddy.classList.add('falling');fallStart=performance.now();perch=null;
+  /* a drop: arms up, eyes wide; a long one: he runs on nothing and beats the air (the game's frames) */
+  const fall=floor-fo-from,long=fall>250;let fl=-1;if(fall>12&&!reduce){Object.assign(BS,RESET,{lv:'T2',ft:'dangle',arms:[150,30],face:'fleeU',air:1});bRender()}
   const land=far=>{buddy.classList.remove('falling');BS.air=0;bRender();saveBuddy();
-    if(target)perch={host:target.host,kind:target.kind,dx:cx-target.x0};
-    play(far?[[{lv:'S3',ft:'splay',face:'hurt',happy:0,air:0,bv:0,arms:[190,350],fx:dustFx(0,1)},70],[{fx:dustFx(1,1)},70],[{lv:'S2',ft:'stand',face:'worry',arms:[210,330],fx:dustFx(2)},120],[{lv:'T1',fx:dustFx(3),arms:[200,340]},120],[{lv:'S1',fx:0},120],[{pose:'ground:6',face:'worry',air:1,arms:undefined,flip:0},150],[{pose:0,lv:0,ft:0,f:'idle',air:0,face:'worry'},90],[{pose:'ground:7',face:'worry',air:1,arms:undefined,flip:0},150],[{pose:0,lv:0,ft:0,f:'idle',air:0,face:'worry'},90],[{lv:0,ft:0,f:'idle',face:'worry',arms:undefined},220],[RESET,0]]:[[{lv:'S2',ft:'splay',happy:0,air:0,bv:0,arms:[190,350],fx:dustFx(0,1)},70],[{lv:'S1',ft:'stand',arms:undefined,fx:dustFx(1,1)},70],[{lv:0,ft:0,f:'idle',fx:dustFx(2)},90],[{fx:dustFx(3)},110],[RESET,0]]);const first=!oofSeen;oofSeen=true;if(first)speak('Oof!',900,true);else if(far)speak('Oof!',900)};
+    if(target){perch={host:target.host,kind:target.kind,dx:cx-target.x0};if(target.host!=='strip')buddy.style.zIndex=String(BUDDY_TOP)}
+    if(emit('mascot:land',{far,host:target?target.host:null}))return;
+    leafKick(0,far?3:1.6);play(far?[[{...RESET,lv:'S3',ft:'splay',face:'hurt',happy:0,air:0,bv:0,arms:[190,350],fx:dustFx(0,1)},70],[{fx:dustFx(1,1)},70],[{lv:'S2',ft:'stand',face:'worry',arms:[210,330],fx:dustFx(2)},120],[{lv:'T1',fx:dustFx(3),arms:[200,340]},120],[{lv:'S1',fx:0},120],[{pose:'ground:6',face:'worry',air:1,arms:undefined,flip:0},150],[{pose:0,lv:0,ft:0,f:'idle',air:0,face:'worry'},90],[{pose:'ground:7',face:'worry',air:1,arms:undefined,flip:0},150],[{pose:0,lv:0,ft:0,f:'idle',air:0,face:'worry'},90],[{lv:0,ft:0,f:'idle',face:'worry',arms:undefined},220],[RESET,0]]:[[{...RESET,lv:'S2',ft:'splay',bv:0,arms:[190,350],fx:dustFx(0,1)},70],[{lv:'S1',ft:'stand',arms:undefined,fx:dustFx(1,1)},70],[{lv:0,ft:0,f:'idle',fx:dustFx(2)},90],[{fx:dustFx(3)},110],[RESET,0]]);const first=!oofSeen;oofSeen=true;if(first)speak('Oof!',900,true);else if(far)speak('Oof!',900)};
   if(reduce){buddy.style.top=Math.round(floor-fo)+'px';land(false);return}
   let vy=0,last=performance.now();
   /* the landing animation (squash, dust) starts on the first ground contact: no little rebound first, the squash is the rebound */
   const step=t=>{const dt=Math.min(.04,(t-last)/1000)||.016;last=t;vy+=3800*dt;top+=vy*dt;
+    if(long){const i=Math.floor((t-fallStart)/60)&3;if(i!==fl){fl=i;Object.assign(BS,RESET,{pose:ACT['flail'+i],face:'scared',air:1});bRender()}}
     if(top+fo>=floor){top=floor-fo;buddy.style.top=Math.round(top)+'px';land(top-from>150);return}
     buddy.style.top=Math.round(top)+'px';requestAnimationFrame(step)};
   requestAnimationFrame(step);
 }
-/* hops up onto the top edge of a window and stands there; false when there is no room above it */
-async function hopOnto(id){
-  const w=WIN[id];
-  if(!w||!w.open||isMobile()||buddy.hidden||carry||bdrag||diving||buddy.classList.contains('falling'))return false;
-  const L=ledgeNow({host:id,kind:'top'}),bw=buddy.offsetWidth,fo=FEET();
-  if(!L||L.y-fo<HOPTOP)return false;
+/* small habits, rare, and only while nothing is going on (the scheduler is below, with the blink): the game's four idle fidgets */
+let fidget=0,acting=null;   /* acting: a discovery module is moving him (OS.mascot.act); the function to call when something else takes over */
+function gaze(){if(mx||my)look();else BS.dir=[0,0]}
+function endFidget(){if(acting){const stop=acting;acting=null;stop()}if(!fidget)return;fidget=0;clearTimeout(seqT);seq=[];Object.assign(BS,RESET);gaze()}
+const FIDGET={
+  /* a look over his shoulder, weight on the back foot */
+  back:()=>[[{pose:ACT.back0,dir:[0,0]},140],[{dir:[-1,0]},900],[{dir:[0,0]},160]],
+  /* the front foot taps five times */
+  tap:()=>[0,1,2,3,4].flatMap(i=>[[{pose:ACT.tap1,turn:1,dir:[1,i>2?-1:0]},130],[{pose:ACT.tap0},130]]),
+  /* the leaf hangs in his eyes: he blows it up, and it settles */
+  leaf:()=>[[{lf:'f1',lv:'breath',dir:[0,-1]},230],[{lf:'b1'},100],[{lf:'f1'},260],[{lf:'u1',lv:'T1',face:'huh'},70],[{lf:'u2'},70],[{lf:'u1'},70],[{lf:'u2'},70],[{lf:'u1',lv:0,face:0},70],[{lf:'b1'},130],[{lf:0},260]],
+  /* a long stretch, eyes shut */
+  stretch:()=>[[{pose:ACT.crouch},130],[{pose:ACT.reach2,face:'relief'},130],[{pose:ACT.reach},1000],[{pose:ACT.reach2},130],[{pose:ACT.crouch,face:0},130]]};
+let fidBag=[];
+function doFidget(kind){
+  if(!fidBag.length)fidBag=Object.keys(FIDGET).sort(()=>Math.random()-.5);
+  let k=kind||fidBag.pop();if(k==='leaf'&&BS.hat)k='back';
+  play([...FIDGET[k](),[RESET,0,false,()=>{fidget=0;gaze()}]]);fidget=1;
+}
+/* his corner: left of the Trash, moved right as far as it goes when a window stands over it */
+function cornerX(){
+  const half=16*buddy.offsetWidth/CELL_W,dr=desk.getBoundingClientRect(),dw=desk.clientWidth;let cx=dw-187;
+  for(const id of order){const r=WIN[id].el.getBoundingClientRect(),e=r.right-dr.left;if(!WIN[id].min&&r.bottom-dr.top>desk.clientHeight-8-34*buddy.offsetWidth/CELL_W&&e+half>cx&&e+half<=dw-156)cx=e+half}
+  return cx;
+}
+/* hops up onto the top edge of a window and stands there; false when there is no room above it (foot: then onto the status bar at its foot).
+   id null: down to the floor, back to his corner beside the icons. at: where along the ledge, 0 to 1 (else the nearest end of it) */
+async function hopOnto(id,foot,at){
+  const w=id?WIN[id]:null;
+  if(id&&(!w||!w.open)||isMobile()||buddy.hidden||carry||bdrag||diving||buddy.classList.contains('falling'))return false;
+  const bw=buddy.offsetWidth,fo=FEET();let kind='top',L=id?ledgeNow({host:id,kind}):{y:desk.clientHeight-8-buddy.offsetHeight+fo,x0:0,w:desk.clientWidth,z:''};
+  if(id&&foot&&L&&L.y-fo<HOPTOP){kind='foot';L=ledgeNow({host:id,kind})}
+  if(!L||L.y-fo<HOPTOP||L.y>desk.clientHeight)return false;
   const dr=desk.getBoundingClientRect(),br=buddy.getBoundingClientRect(),sx=br.left-dr.left,sy=br.top-dr.top;
-  const cx=Math.min(Math.max(sx+bw/2,L.x0+bw/2+24),L.x0+L.w-bw/2-24),tx=cx-bw/2,ty=L.y-fo;
+  const in0=kind==='foot'?8*bw/CELL_W:bw/2+24,cx=!id?cornerX():Math.min(Math.max(at==null?sx+bw/2:L.x0+L.w*at,L.x0+in0),L.x0+L.w-in0),tx=cx-bw/2,ty=L.y-fo;
   stopDance();hideBub();perch=null;buddy.style.right='auto';buddy.style.bottom='auto';buddy.style.left=Math.round(sx)+'px';buddy.style.top=Math.round(sy)+'px';
   const d0=[...BS.dir],sc=bcv.offsetWidth/CELL_W,snap=v=>Math.round(v/sc)*sc;  /* the art is drawn sc screen px per art px: move in whole art pixels */
-  const stand=()=>{perch={host:id,kind:'top',dx:cx-L.x0};buddy.classList.remove('falling');saveBuddy();
+  const stand=()=>{leafKick(0,1.6);perch=id?{host:id,kind,dx:cx-L.x0}:null;buddy.style.zIndex=String(L.z);buddy.classList.remove('falling');saveBuddy();
     if(reduce){play([[{f:'squash',happy:1,hop:0,air:0},110],[{f:'idle',happy:1},300],[RESET,0]]);return}
     play([[{lv:'S3',ft:'splay',bv:0,dir:[0,0],happy:1,air:0,arms:[190,350],fx:dustFx(0,1)},70],[{lv:'S1',ft:'stand',bv:0,arms:undefined,fx:dustFx(1,1)},70],[{fx:dustFx(2)},90],[{lv:0,ft:0,f:'idle',face:'relief',dir:d0,fx:dustFx(3)},110],[{fx:0},190],[RESET,0]])};
   if(reduce){buddy.style.left=Math.round(tx)+'px';buddy.style.top=Math.round(ty)+'px';stand();return true}
@@ -1658,32 +1990,33 @@ async function hopOnto(id){
   const POSES=[{lv:'T2',ft:'together',dir:[0,-1],arms:[150,30]},{lv:'T3',ft:'tuck',dir:[0,-1],arms:[150,30]},{lv:'rest',ft:'loose',dir:[0,0],arms:[170,10]},{lv:'T1',ft:'spread',dir:[0,1],arms:[150,30]},{lv:'T2',ft:'spread',dir:[0,1],arms:[150,30]}];
   const phase=k=>{if(k<kp){const u=k/kp;return u<.12?0:u<.80?1:2}const q=(k-kp)/(1-kp);return q<.18?2:q<.72?3:4};
   let pi=-1;
-  buddy.classList.add('falling');fallStart=performance.now();play([[{lv:'S2',ft:'together',bv:0,dir:[0,-1],happy:1,air:0,arms:[240,300]},90]]);
+  const mood=BS.sw?{face:'scared',sw:1,happy:0}:{happy:1};   /* he is still frightened in the air if he was on the ground (the crash) */
+  buddy.classList.add('falling');fallStart=performance.now();play([[{...RESET,lv:'S2',ft:'together',bv:0,dir:[0,-1],arms:[190,350],...mood},90]]);
   await wait(90);
   await anim(dur,k=>{if(carry||bdrag)return;
-    const i=phase(k);if(i!==pi){pi=i;Object.assign(BS,POSES[i],{bv:0,air:1,happy:1});bRender()}
+    const i=phase(k);if(i!==pi){pi=i;Object.assign(BS,POSES[i],{bv:0,air:1},mood);bRender()}
     const y=k<kp?lerp(sy,peak,1-(1-k/kp)**2):lerp(peak,ty,((k-kp)/(1-kp))**2),x=lerp(sx,tx,k*k*(3-2*k));
     if(k>=1){buddy.style.left=Math.round(tx)+'px';buddy.style.top=Math.round(ty)+'px'}else{buddy.style.left=snap(x)+'px';buddy.style.top=snap(y)+'px'}});
   if(carry||bdrag){buddy.classList.remove('falling');Object.assign(BS,{lv:0,ft:0,dir:d0});return false}
-  if(!w.open||w.min){Object.assign(BS,{lv:0,ft:0,dir:d0});dropBuddy();return true}
+  if(w&&(!w.open||w.min)){Object.assign(BS,{lv:0,ft:0,dir:d0});dropBuddy();return true}
   stand();return true;
 }
-bcv.addEventListener('pointerdown',e=>{if(e.button!==0||diving)return;e.preventDefault();bcv.setPointerCapture(e.pointerId);bdrag={sx:e.clientX,sy:e.clientY,moved:false}});
+bcv.addEventListener('pointerdown',e=>{if(e.button!==0||diving)return;e.preventDefault();bcv.setPointerCapture(e.pointerId);bdrag={sx:e.clientX,sy:e.clientY,moved:false,slop:e.pointerType==='touch'?8:4,quiet:false};emit('mascot:press',{e,press:bdrag})});
 bcv.addEventListener('pointermove',e=>{if(!bdrag)return;
-  if(!bdrag.moved){if(Math.hypot(e.clientX-bdrag.sx,e.clientY-bdrag.sy)<4)return;
+  if(!bdrag.moved){if(Math.hypot(e.clientX-bdrag.sx,e.clientY-bdrag.sy)<bdrag.slop)return;
     bdrag.moved=true;stopDance();hideBub();perch=null;buddy.style.zIndex='';buddy.classList.add('carried');
     /* measure him BEFORE his right/bottom anchoring is dropped, and pin left/top to where he stands: otherwise the first drag of a visit starts from the desk's top-left corner */
     const r=buddy.getBoundingClientRect(),dr0=desk.getBoundingClientRect(),tp=bcv.offsetHeight*TIPROW/CELL_H;
     buddy.style.left=Math.round(r.left-dr0.left)+'px';buddy.style.top=Math.round(r.top-dr0.top)+'px';buddy.style.right='auto';buddy.style.bottom='auto';
     carry={px:r.left+TIPX*(r.width/CELL_W),py:r.top+(TIPROW+.5)*(r.width/CELL_W),cx:e.clientX,cy:e.clientY+4,vx:0,ax:0,tp,lean:0,sw:Swing(112,2.2,.85),last:performance.now(),raf:0};
-    play([[{lv:'T3',ft:'dangle',arms:undefined,pose:0,flip:0,lean:0,bv:0,happy:0,mouth:0,hop:0,face:0,air:1},0]]);carry.raf=requestAnimationFrame(carryLoop)}
+    play([[{...RESET,lv:'T3',ft:'dangle',bv:0,face:reduce?'fretU':'fleeU',air:1},0]]);carry.raf=requestAnimationFrame(carryLoop);emit('mascot:grab',{carry})}
   carry.cx=e.clientX;carry.cy=e.clientY+4});
-const endDrag=()=>{if(!bdrag)return;const m=bdrag.moved,px0=bdrag.sx;bdrag=null;
+const endDrag=()=>{if(!bdrag)return;const m=bdrag.moved,px0=bdrag.sx,quiet=bdrag.quiet;bdrag=null;
   if(m&&carry){bump('drops');TK.discover('mascot-drag');const pt={clientX:carry.cx,clientY:carry.cy-4};cancelAnimationFrame(carry.raf);
-    carry.lean=0;carryPlace(carry,desk.getBoundingClientRect());Object.assign(BS,{lean:0,pose:0,flip:0,lv:'T3',ft:'dangle',arms:undefined,f:'stretch',air:1});bRender();   /* upright again with the neck where it was held: no jump */
+    carry.lean=0;carryPlace(carry,desk.getBoundingClientRect());Object.assign(BS,{lean:0,pose:0,flip:0,kick:0,lv:'T3',ft:'dangle',arms:undefined,f:'stretch',air:1});bRender();   /* upright again with the neck where it was held: no jump */
     carry=null;buddy.classList.remove('carried');buddy.style.transform='';buddy.style.transformOrigin='';
     const ot=bodyOverTrash()||overTrash(pt);trashHot(false);if(ot)trashDive();else dropBuddy()}
-  else huh(px0)};
+  else if(!quiet)huh(px0)};
 bcv.addEventListener('pointerup',endDrag);bcv.addEventListener('pointercancel',endDrag);bcv.addEventListener('lostpointercapture',endDrag);
 addEventListener('pointerup',endDrag,true);addEventListener('blur',endDrag);addEventListener('pointermove',e=>{if(bdrag&&bdrag.moved&&e.buttons===0)endDrag()},true);
 addEventListener('resize',()=>{if(!carry)clampBuddy()});
@@ -1693,34 +2026,40 @@ const anim=(ms,fn)=>new Promise(res=>{const t0=performance.now();const f=t=>{con
 const trashFrame=k=>{const ic=$('#ic-trash .ic');if(!ic)return;const m=$$('canvas',ic);ic.innerHTML=svg(ICON[k],2)+svg(ICON[k],2,{fill:'url(#ck)',cls:'selov'});m.forEach(c=>ic.appendChild(c));   /* the game's effects (moss, water, crystal) stay on */
   ic.dataset.fr=k;if(FXL.crystal)cryIcon($('#ic-trash'))};
 /* the dive's hand-drawn frames (mascot/anim_trash.js): 0 ready, 1..3 turning, 4/5 upside down kicking, 6/7 rummage tilts, 8..11 the same four seen from behind (in the can); fl=1 mirrors (turning on past 180 for the climb out) */
-const trashPose=(i,fl=0)=>{Object.assign(BS,{pose:'trash:'+i,flip:fl,air:1,face:0,happy:0,mouth:0,hop:0,bv:0});bRender()};
+/* frame 0 is him standing, so it is built from his own parts: his leaf and hat stay as they are */
+const trashPose=(i,fl=0)=>{Object.assign(BS,RESET,{pose:i?'trash:'+i:0,flip:fl,air:1},i?0:{lv:'T2',ft:'together',face:'worry'});bRender()};
+/* out of the can: feet first past the rim, the turn carrying on past 180 degrees (the mirrored frames), over to the left and upright */
+async function climbOut(cx,topIn,off,fo,clip){
+  trashPose(4);
+  await anim(220,k=>{const d=fo*.8*(1-k);buddy.style.top=Math.round(topIn+d-off)+'px';buddy.style.left=Math.round(cx)+'px';clip(d);buddy.style.visibility=''});
+  buddy.style.clipPath='';buddy.style.visibility='';
+  const ex=Math.max(8,cx-140);let fi=-1;
+  await anim(380,k=>{const i=k<.3?3:k<.6?2:k<.85?1:0;if(i!==fi){fi=i;trashPose(i,1)}buddy.style.left=Math.round(lerp(cx,ex,k))+'px';buddy.style.top=Math.round(topIn-4*60*k*(1-k)-off*(1-k))+'px'});
+}
 async function trashDive(){
   TK.discover('mascot-trash');
-  if(reduce){dropBuddy();return}
-  diving=true;perch=null;hideBub();
+  if(reduce){emit('mascot:climb',{});dropBuddy();return}
+  diving=true;perch=null;hideBub();buddy.classList.add('acting');
   const icn=$('#ic-trash .ic'),dr=desk.getBoundingClientRect(),r=icn.getBoundingClientRect(),bw=buddy.offsetWidth,bh=buddy.offsetHeight;
   const cx=r.left+r.width/2-dr.left-bw/2,rimY=r.top-dr.top+r.height*.3,hoverY=rimY-bh*.8,sx=parseFloat(buddy.style.left)||0,sy=parseFloat(buddy.style.top)||0;
   const clip=t=>{const vis=Math.max(0,rimY-t);buddy.style.clipPath='inset(0 0 '+Math.max(0,Math.round(bh-vis))+'px 0)'};
   /* over the can, a flip with the whole sprite above the rim (nothing clipped), then head first through the rim, feet kicking */
-  buddy.style.zIndex='6';trashPose(0);const flipY=rimY-bh;   /* the turning frames reach the bottom row of the cell, so the whole cell sits above the rim */
+  buddy.style.zIndex=String(BUDDY_TOP);trashPose(0);const flipY=rimY-bh;   /* the turning frames reach the bottom row of the cell, so the whole cell sits above the rim */
   await anim(150,k=>{buddy.style.left=Math.round(lerp(sx,cx,k))+'px';buddy.style.top=Math.round(lerp(sy,flipY,k))+'px'});
   let fi=-1;
   await anim(220,k=>{const i=Math.min(4,Math.floor(k*5));if(i!==fi){fi=i;trashPose(i)}buddy.style.top=Math.round(flipY-16*4*k*(1-k))+'px'});
   fi=-1;
   await anim(280,k=>{const i=4+(Math.floor(k*280/90)%2);if(i!==fi){fi=i;trashPose(i)}const t=lerp(flipY,rimY,k*k);buddy.style.top=Math.round(t)+'px';clip(t)});
   buddy.style.visibility='hidden';buddy.style.clipPath='';Object.assign(BS,RESET);bRender();
-  for(let i=0;i<5;i++){icn.style.transform='translateX('+(i%2?2:-2)+'px)';await wait(55)}icn.style.transform='';
-  await wait(250);trashFrame('trashO0');await wait(800);
-  trashFrame('trashO1');await wait(140);trashFrame('trashO0');await wait(520);
-  trashFrame('trashO1');await wait(140);trashFrame('trashO0');await wait(760);
-  /* it pops out of the can and over to the side, then falls to whatever is below */
-  trashFrame('trashO2');   /* the eyes in the can were the mascot looking out: once he shows himself the can has none */
-  buddy.style.left=Math.round(cx)+'px';buddy.style.visibility='';play([[{f:'stretch',air:0,hop:3,happy:1},120],[{f:'idle',hop:0},400],[RESET,0]]);
-  const upY=rimY-bh*.55;
-  await anim(200,k=>{const t=lerp(rimY,upY,k);buddy.style.top=Math.round(t)+'px';clip(t)});
-  buddy.style.clipPath='';trashFrame('trash');const ex=Math.max(8,cx-140);
-  await anim(340,k=>{buddy.style.left=Math.round(lerp(cx,ex,k))+'px';buddy.style.top=Math.round(upY-4*70*k*(1-k))+'px'});
-  trashFrame('trash');diving=false;dropBuddy();
+  /* about 1.2 s in there: two eyes under the lid, a blink, the can rattles */
+  await wait(180);trashFrame('trashO0');await wait(420);
+  trashFrame('trashO1');await wait(110);trashFrame('trashO0');await wait(200);
+  for(let i=0;i<6;i++){icn.style.transform='translate('+(i%2?3:-3)+'px,'+(i%3?0:-2)+'px)';await wait(50)}icn.style.transform='';
+  /* he tumbles out of the can and over to the side, then falls to whatever is below */
+  emit('mascot:climb',{});trashFrame('trashO2');   /* the eyes in the can were the mascot looking out: once he shows himself the can has none */
+  const off=23*bh/CELL_H;
+  await climbOut(cx,flipY,off,FEET(),d=>{const n=Math.max(0,Math.round(d-off));buddy.style.clipPath=n?'inset(0 0 '+n+'px 0)':''});
+  trashFrame('trash');diving=false;buddy.classList.remove('acting');dropBuddy();
 }
 
 /* ================= an icon dragged out of a window into the Trash: the mascot rummages, then everything in there flies back out ================= */
@@ -1760,18 +2099,18 @@ async function binShow(){
   while(diving||buddy.classList.contains('falling')||carry||bdrag)await wait(100);
   const mascot=!buddy.hidden;diving=true;
   const shake=async()=>{for(let i=0;i<4;i++){icn.style.transform='translateX('+(i%2?2:-2)+'px)';await wait(55)}icn.style.transform=''};
-  let ejected=null;
+  let ejected=null,down=false;
   try{
     if(!mascot){
       bin.until=Math.max(bin.until,performance.now()+1500);await shake();while(performance.now()<bin.until){await shake();await wait(120)}
-      trashFrame('trashO0');
+      trashFrame('trashO2');   /* the lid lifts on the dark: the eyes are his, and he is switched off */
       do{await binEject(0)}while(bin.items.length);
-      trashFrame('trashO1');await wait(140);
+      await wait(140);
       return;
     }
     const dr=desk.getBoundingClientRect(),bw=buddy.offsetWidth,bh=buddy.offsetHeight,fo=FEET(),br=buddy.getBoundingClientRect();
     const sx=br.left-dr.left,sy=br.top-dr.top;
-    stopDance();hideBub();perch=null;buddy.classList.remove('falling');buddy.style.right='auto';buddy.style.bottom='auto';buddy.style.left=Math.round(sx)+'px';buddy.style.top=Math.round(sy)+'px';buddy.style.zIndex='6';
+    stopDance();hideBub();perch=null;buddy.classList.remove('falling');buddy.style.right='auto';buddy.style.bottom='auto';buddy.style.left=Math.round(sx)+'px';buddy.style.top=Math.round(sy)+'px';buddy.style.zIndex=String(BUDDY_TOP);
     /* surprised: a jump, wide eyes, a line */
     play([[{f:'stretch',face:'scared',hop:3,sw:1,happy:0,mouth:0},0]]);
     await anim(240,k=>{buddy.style.top=Math.round(sy-34*4*k*(1-k))+'px'});
@@ -1801,19 +2140,17 @@ async function binShow(){
     icn.style.transform='';
     /* the icons shoot out, the mascot climbs out after them */
     ejected=(async()=>{do{await binEject(0)}while(bin.items.length)})();
-    trashPose(4);
-    await anim(220,k=>{const d=fo*.8*(1-k);buddy.style.top=Math.round(topIn+d-off)+'px';buddy.style.left=Math.round(cx)+'px';clip(d)});
-    buddy.style.clipPath='';buddy.style.visibility='';
-    const ex=Math.max(8,cx-140);fi=-1;
-    /* out and over to the left, the turn carrying on past 180 degrees (the mirrored frames), then upright */
-    await anim(380,k=>{const i=k<.3?3:k<.6?2:k<.85?1:0;if(i!==fi){fi=i;trashPose(i,1)}buddy.style.left=Math.round(lerp(cx,ex,k))+'px';buddy.style.top=Math.round(topIn-4*60*k*(1-k)-off*(1-k))+'px'});
-    Object.assign(BS,{pose:0,flip:0});play([[{f:'stretch',air:0,hop:3,happy:1},120],[{f:'idle',hop:0},400],[RESET,0]]);
+    await climbOut(cx,topIn,off,fo,clip);
+    /* and he drops at once: no standing on air while the icons land */
+    buddy.style.clipPath='';diving=false;down=true;dropBuddy();
     await ejected;ejected=null;
   }finally{
     if(ejected)await ejected.catch(()=>{});
-    buddy.style.clipPath='';buddy.style.transform='';buddy.style.transformOrigin='';buddy.style.visibility='';icn.style.transform='';
-    trashFrame('trash');
-    diving=false;if(mascot){Object.assign(BS,RESET);bRender();dropBuddy()}
+    icn.style.transform='';
+    if(!diving||!down)trashFrame('trash');
+    if(!down){   /* (else he is already on his own again) */
+      buddy.style.clipPath='';buddy.style.transform='';buddy.style.transformOrigin='';buddy.style.visibility='';
+      diving=false;if(mascot){Object.assign(BS,RESET);bRender();dropBuddy()}}
   }
 }
 /* everything in the can leaves it in an arc, lands on the desktop, blinks out and reappears where it came from */
@@ -1869,12 +2206,12 @@ const peekOff=()=>{peekN=Math.max(0,peekN-1);if(!peekN)document.body.classList.r
           /* held first: it is grabbed once it moves. Otherwise mostly sideways is a grab and mostly vertical is the window scrolling */
           if(armed||(Math.abs(dx)>=10&&Math.abs(dx)>Math.abs(dy)*1.3))grab();else{clearTimeout(hold);hold=0;return}}
         else{if(d<5)return;grab()}}
-      const ob=mawReady()&&overBuddy(ev);buddy.classList.toggle('hot',ob);trashHot(!ob&&overTrash(ev))};
+      const ob=lure(mawReady()?ev:null);trashHot(!ob&&overTrash(ev))};
     let done=false;
     const end=async(ev,cancel)=>{if(done||(ev&&ev.pointerId!==undefined&&ev.pointerId!==pid&&ev.type!=='blur'))return;done=true;
       clearTimeout(hold);held=false;grabbing=false;armed=false;
       removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',cx);removeEventListener('blur',cx);cancelAnimationFrame(raf);
-      if(!G)return;document.body.classList.remove('dgdrag');trashHot(false);buddy.classList.remove('hot');block=true;setTimeout(()=>{block=false},80);
+      if(!G)return;document.body.classList.remove('dgdrag');trashHot(false);lure(null);block=true;setTimeout(()=>{block=false},80);
       /* dropped on a target: the window it came from closes, the others stay out of the way until the show is over */
       const drop=()=>{if(!phone)return;const id=srcWin&&Object.keys(WIN).find(k=>WIN[k].el===srcWin);if(id)closeWin(id)};
       if(!cancel&&mawReady()&&overBuddy(ev)){drop();const r=mawEat(item,G,cur);if(phone)r.finally(peekOff);return}
@@ -1905,6 +2242,7 @@ const pose=o=>{clearTimeout(seqT);seq=[];Object.assign(BS,o);bRender()};
 async function mawEat(item,G,from){
   TK.discover('icon-to-mascot',{item:itemKey(item)});
   item.classList.remove('lifted');item.style.visibility='hidden';diving=true;
+  const z0=buddy.style.zIndex;buddy.style.zIndex=String(BUDDY_TOP);
   let holding=false;
   try{
     stopDance();hideBub();const [key,line]=mawLine(item),fresh=!saidOnce.has(key);
@@ -1931,9 +2269,9 @@ async function mawEat(item,G,from){
     pose({f:'stretch',gape:0,happy:0});await wait(120);pose({f:'squash',happy:1});await wait(140);
     showItem(item);item.classList.add('back');setTimeout(()=>item.classList.remove('back'),320);
     {const ir=item.getBoundingClientRect().width?item.getBoundingClientRect():buddy.getBoundingClientRect();burstAt(ir.left+ir.width/2,ir.top+ir.height/2,8)}
-    pose({f:'idle',happy:1,hop:3});await wait(160);pose({hop:0});await wait(500);
+    pose({f:'squash',happy:1});await wait(60);pose({f:'stretch',hop:3});await wait(160);pose({f:'squash',hop:0});await wait(70);pose({f:'idle'});await wait(430);
   }finally{
-    holding=false;dropGhost(G);showItem(item);Object.assign(BS,RESET);bRender();diving=false;
+    holding=false;dropGhost(G);showItem(item);Object.assign(BS,RESET);bRender();diving=false;buddy.style.zIndex=z0;
   }
 }
 
@@ -1943,15 +2281,16 @@ const unr={on:false,el:null,t:0};
 function fillGx(gx){[[2,'#FF3B3B',-2,0],[2,'#3BE0FF',2,0],[2,'#FFFFFF',0,0]].forEach(([i,c,dx,dy])=>{const cv=mk(i,c,40,{});cv.style.marginLeft=dx+'px';cv.style.marginTop=dy+'px';gx.appendChild(cv)})}
 const unrApp=()=>{const a=document.createElement('span');a.className='app dk';a.innerHTML='<i></i><b class="gx"></b>';fillGx($('.gx',a));return a};
 function shakeAll(power){if(reduce)return;const els=[$('#desk'),$('#mbar')];let n=0;const t=setInterval(()=>{n++;const end=n>10;els.forEach(d=>{d.style.transform=end?'':`translate(${Math.round((Math.random()*2-1)*power)}px,${Math.round((Math.random()*2-1)*power)}px)`});if(end)clearInterval(t)},38)}
-/* every 5 s a ring leaves the icon and rattles the whole screen */
+/* every 5 s a ring leaves the icon. The first two rattle the whole screen; after that only the icon shakes, weaker each time, until it gives up */
+function unrShake(el,power){let n=0;const t=setInterval(()=>{n++;if(n>10){clearInterval(t);el.style.translate='';return}el.style.translate=`${Math.round((Math.random()*2-1)*power)}px ${Math.round((Math.random()*2-1)*power)}px`},38)}
 function unrPulse(){
   if(!unr.on||reduce||!unr.el)return;
-  const r=unr.el.getBoundingClientRect();
-  [0,140].forEach((d,i)=>setTimeout(()=>{const w=document.createElement('i');w.className='pw'+(i?' pw2':'');w.style.left=(r.left+r.width/2)+'px';w.style.top=(r.top+r.height/2-8)+'px';document.body.appendChild(w);setTimeout(()=>w.remove(),1000)},d));
-  shakeAll(7);
+  const r=unr.el.getBoundingClientRect(),n=++unr.n;
+  (n<3?[0,140]:[0]).forEach((d,i)=>setTimeout(()=>{const w=document.createElement('i');w.className='pw'+(i?' pw2':'');w.style.left=(r.left+r.width/2)+'px';w.style.top=(r.top+r.height/2-8)+'px';document.body.appendChild(w);setTimeout(()=>w.remove(),1000)},d));
+  if(n<3)shakeAll(7);else{unrShake(unr.el,8-n);if(n>=7){clearInterval(unr.t);unr.t=0}}
 }
 function unrOut(x,y){
-  if(unr.on||gameOn())return;unr.on=true;TK.discover('unreleased-out',{},'crash_unreleased_out');
+  if(unr.on||gameOn())return;unr.on=true;unr.n=0;TK.discover('unreleased-out',{},'crash_unreleased_out');
   const b=document.createElement('button');b.type='button';b.className='icon unrd';b.id='ic-unr';
   b.appendChild(unrApp());b.insertAdjacentHTML('beforeend','<span class="lb">Unreleased</span>');
   const dw=desk.clientWidth,dh=desk.clientHeight;
@@ -1980,7 +2319,7 @@ async function unrIn(){
   b.remove();
   $('[data-open="unreleased"]',WIN.trash.el).hidden=false;crumbleUnr();updTrashCount();
   const ic=$('#ic-trash .ic');if(ic&&!reduce){ic.classList.remove('pop2');void ic.offsetWidth;ic.classList.add('pop2')}
-  BS.pens=0;if(!buddy.hidden&&!diving&&!carry){play([[{f:'squash',happy:1},110],[{f:'stretch',hop:3,happy:1},140],[{f:'idle',hop:0,happy:1},500],[RESET,0]])}else bRender();
+  BS.pens=0;if(!buddy.hidden&&!diving&&!carry){play([[{f:'squash',happy:1},110],[{f:'stretch',hop:3,happy:1},140],[{f:'squash',hop:0},70],[{f:'idle',happy:1},500],[RESET,0]])}else bRender();
   speak('Phew!',1800,true);
 }
 /* drag it out of the Trash window onto the empty desktop */
@@ -2042,9 +2381,9 @@ async function unrOpen(){
   const w=WIN.crash.el;w.style.left=Math.round((desk.clientWidth-400)/2)+'px';w.style.top=Math.round(Math.max(150,desk.clientHeight*.36-60))+'px';
   openWin('crash',unr.el);
   if(!buddy.hidden&&!carry&&!bdrag){
-    BS.pens=0;play([[{f:'stretch',face:'scared',sw:1,arms:[250,290],happy:0},0]]);
+    BS.pens=0;play([[{...RESET,pose:ACT.cower,face:'fretU',sw:1},0]]);
     crash.hop=hopOnto('crash');await crash.hop;if(!crash.on||crash.go)return;
-    play([[{f:'idle',face:'scared',sw:1,arms:[240,300],happy:0},0]]);speak("Just ignore, don't do it again!",4600,true);
+    play([[{...RESET,pose:ACT.cower,face:'fretU',sw:1},0]]);speak("Just ignore, don't do it again!",4600,true);
   }
 }
 /* Ignore: the dialog goes, the icon stays out, and so does the pulse */
@@ -2094,14 +2433,14 @@ function vxCollect(){
     [...$('.wf',w).children].filter(k=>!k.matches('.fxb')).forEach(k=>leaf(k,wr))});
   const bar=$('#mbar');shard(bar,bar.getBoundingClientRect(),8,1);[...bar.querySelectorAll('.mb-l>*,.mb-r>*')].forEach(k=>leaf(k));
   const st=$('#strip');if(st.getBoundingClientRect().width>0){const sin=$('.sin',st);paint(st);paint(sin);[...sin.children].forEach(k=>leaf(k))}
-  $$('#icons .icon,.unrd').forEach(i=>leaf(i));
+  $$('#icons .icon,.phid,.unrd').forEach(i=>leaf(i));
   $$('#seeds .pl,#glows .pl').forEach(i=>leaf(i));
   return {pieces:out,hide,shards};
 }
 /* where a piece is at time t: it waits, shivers, then is pulled round and into the middle */
 function vxPlace(pc,C,t,fx){
   const r0=Math.hypot(pc.x-C.x,pc.y-C.y),a0=Math.atan2(pc.y-C.y,pc.x-C.x);
-  if(!pc.d){pc.d=fx.d+Math.min(1000,r0*.9)+Math.random()*750;pc.D=1900+Math.random()*1500;pc.sg=Math.random()<.1?-1:1;pc.rj=Math.random()*360;pc.tw=(Math.random()-.5)*14}
+  if(!pc.d){pc.d=fx.d+(Math.min(1000,r0*.9)+Math.random()*750)*.8;pc.D=(1900+Math.random()*1500)*.8;pc.sg=Math.random()<.1?-1:1;pc.rj=Math.random()*360;pc.tw=(Math.random()-.5)*14}
   let dx=0,dy=0,rot=0,sc=1;
   if(t<pc.d){const rip=t>pc.d-320,m=rip?7:(t>200?2:0);dx=((Math.random()*2-1)*m);dy=((Math.random()*2-1)*m);rot=rip?pc.tw*(Math.random()<.5?1:0):0}
   else{const p=Math.min(1,(t-pc.d)/pc.D),q=Math.pow(p,1.35),R=r0*(1-q),th=pc.sg*q*(2.2*Math.PI+r0/260),px=C.x+R*Math.cos(a0+th),py=C.y+R*Math.sin(a0+th);
@@ -2132,7 +2471,7 @@ async function unrTryAgain(){
       if(mascot){
         /* and drops to the bottom of the screen, tumbling onto his side: hand-drawn tilts (mascot/anim_mac.js: 0 upright, 1 ~18, 2 ~45, 3 ~72 degrees, 4 on its side), picked by how far it has turned, no CSS rotation.
            The lying Mac sits 3 art rows higher in its cell than an upright one, so it lands that much lower. It lands and cracks on the first contact, with no rebound. */
-        const bh=buddy.offsetHeight,sc=bcv.offsetWidth/CELL_W,top0=parseFloat(buddy.style.top),land=dr.height-8-(CELL_H-14.5)*sc+3*sc;   /* the Mac's feet row (57 of 64) lands where the old 32x48 formula put its row 41 */let vy=0,top=top0,last=performance.now(),rot=0,fi=-1;
+        const bh=buddy.offsetHeight,sc=bcv.offsetWidth/CELL_W,top0=parseFloat(buddy.style.top),land=dr.height-8-61*sc;   /* lying (mac:4..7) the ground shadow ends on row 60 of its cell */let vy=top0>land-60?-420:0,   /* from a standing start it pops up first, so there is room to tumble */top=top0,last=performance.now(),rot=0,fi=-1;
         const macPose=i=>{if(i===fi)return;fi=i;Object.assign(BS,{pose:'mac:'+i,air:1,flip:0});bRender()};
         await new Promise(res=>{const f=t=>{const dt=Math.min(.04,(t-last)/1000)||.016;last=t;vy+=3800*dt;top+=vy*dt;rot=Math.min(90,rot+dt*260);
           if(top>=land){top=land;buddy.style.top=Math.round(top)+'px';macPose(4);res();return}
@@ -2145,23 +2484,23 @@ async function unrTryAgain(){
       $('#desk').style.transform='';$('#mbar').style.transform='';
       col=vxCollect();document.body.classList.add('vx');
       hole=document.createElement('div');hole.id='bhole';hole.innerHTML='<div class="bh-t"></div><div class="bh-b"></div>';document.body.appendChild(hole);
-      const C={x:innerWidth/2,y:innerHeight/2},T=5200,t0=performance.now(),bp=mascot?(()=>{const r=buddy.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2,d:3500,D:1500,sg:1,rj:200,tw:0}})():null;
+      const C={x:innerWidth/2,y:innerHeight/2},T=4200,t0=performance.now(),bp=mascot?(()=>{const r=buddy.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2,d:2800,D:1200,sg:1,rj:200,tw:0}})():null;
       const mac=bp&&{el:buddy,...bp};
       await new Promise(res=>{
         const f=now=>{const t=now-t0,k=Math.min(1,t/T);
-          const gw=Math.round(lerp(110,280,Math.min(1,t/3800))),gh=Math.round(gw*.76),m=((t/90)|0)%2?1:0;
+          const gw=Math.round(lerp(110,280,Math.min(1,t/3000))),gh=Math.round(gw*.76),m=((t/90)|0)%2?1:0;
           hole.style.cssText=`width:${gw}px;height:${gh}px;left:${C.x-gw/2+(t<500?m*2:0)}px;top:${C.y-gh/2}px;opacity:${t<350?(((t/70)|0)%2?1:.4):1}`;
           for(const pc of col.pieces)vxPlace(pc,C,t,{d:0});
           if(mac){mac.dd=mac.d;const p=Math.max(0,Math.min(1,(t-mac.d)/mac.D)),q=Math.pow(p,1.35),r0=Math.hypot(mac.x-C.x,mac.y-C.y),a0=Math.atan2(mac.y-C.y,mac.x-C.x),R=r0*(1-q),th=q*(2.2*Math.PI+r0/260);
             buddy.style.transform=`translate(${(C.x+R*Math.cos(a0+th)-mac.x).toFixed(1)}px,${(C.y+R*Math.sin(a0+th)-mac.y).toFixed(1)}px) rotate(${Math.round(q*8)*90}deg) scale(${Math.max(.02,1-q*q*.98).toFixed(3)})`;if(p>=1)buddy.style.visibility='hidden'}
-          const dk=Math.min(1,Math.max(0,(t-1200)/3800));desk.style.background=document.body.style.background=`rgb(0,${Math.round(128*(1-dk))},${Math.round(128*(1-dk))})`;$('#wall').style.opacity=String(1-dk);
+          const dk=Math.min(1,Math.max(0,(t-950)/3050));desk.style.background=document.body.style.background=`rgb(0,${Math.round(128*(1-dk))},${Math.round(128*(1-dk))})`;$('#wall').style.opacity=String(1-dk);
           if(t<T)requestAnimationFrame(f);else res()};requestAnimationFrame(f)});
     }
     /* dark, then a flash of the mascot's skull */
     black=document.createElement('div');black.id='vxblack';document.body.appendChild(black);
     if(hole)hole.remove();
-    await wait(reduce?300:600);
-    if(!reduce){flash=document.createElement('div');flash.id='vxskull';flash.innerHTML=svg(ICON.skull,Math.max(6,Math.floor(Math.min(innerWidth,innerHeight)*.5/32)));document.body.appendChild(flash);await wait(420);flash.remove();flash=null;await wait(450)}
+    await wait(reduce?300:100);
+    if(!reduce){flash=document.createElement('div');flash.id='vxskull';flash.innerHTML=svg(ICON.skull,Math.max(6,Math.floor(Math.min(innerWidth,innerHeight)*.5/32)));document.body.appendChild(flash);await wait(420);flash.remove();flash=null;await wait(150)}
     /* then three words, a beat of 300 ms each (a short buzz with each on touch devices), before the system comes back */
     const buzz=matchMedia('(pointer:coarse)').matches&&navigator.vibrate;
     for(const w of ['I','design','experiences.']){word=document.createElement('div');word.id='vxword';word.textContent=w;document.body.appendChild(word);if(buzz)try{navigator.vibrate(18)}catch(_){}await wait(300);word.remove();word=null}
@@ -2191,7 +2530,7 @@ function unlockSkull(){TK.discover('skull',{},'crash_skull');PSET(SKULL_KEY,'1')
 const MASK_KEY='tos_mask';
 function setMask(on,keep=true){
   if(on&&keep)TK.discover('mask');
-  BS.mask=on?1:0;if(keep)PSET(MASK_KEY,on?'1':'0');bRender();syncSkull();gameLookSync();
+  BS.mask=on?1:0;if(keep)PSET(MASK_KEY,on?'1':'0');bRender();syncSkull();gameLookSync();emit('mascot:mask',{on:!!on});
 }
 /* the skull lives in the Trash once the system has crashed; worn, it sits on the mascot and is off the Trash shelf */
 function syncSkull(){
@@ -2207,10 +2546,10 @@ function syncSkull(){
     it.addEventListener('pointerdown',e=>{
       if(e.button!==0)return;const sx=e.clientX,sy=e.clientY;let ghost=null,phone=false;it.setPointerCapture(e.pointerId);
       const mv=ev=>{if(!ghost){if(Math.hypot(ev.clientX-sx,ev.clientY-sy)<5)return;ghost=document.createElement('div');ghost.className='cghost';ghost.innerHTML=svg(ICON.skull,2);document.body.appendChild(ghost);if(isMobile()){phone=true;peekOn()}}
-        ghost.style.left=(ev.clientX-32)+'px';ghost.style.top=(ev.clientY-32)+'px';buddy.classList.toggle('hot',mawReady()&&overBuddy(ev))};
-      const up=ev=>{it.removeEventListener('pointermove',mv);it.removeEventListener('pointerup',up);it.removeEventListener('pointercancel',up);buddy.classList.remove('hot');
+        ghost.style.left=(ev.clientX-32)+'px';ghost.style.top=(ev.clientY-32)+'px';lure(mawReady()?ev:null,1)};
+      const up=ev=>{it.removeEventListener('pointermove',mv);it.removeEventListener('pointerup',up);it.removeEventListener('pointercancel',up);lure(null);
         if(!ghost)return;ghost.remove();block=true;setTimeout(()=>{block=false},80);if(phone)peekOff();
-        if(mawReady()&&overBuddy(ev)){setMask(true);if(phone)closeWin('trash');if(!reduce){burstAt(ev.clientX,ev.clientY,10);play([[{f:'squash',happy:1},100],[{f:'stretch',hop:3,happy:1},140],[{f:'idle',hop:0,happy:1},400],[RESET,0]])}}};
+        if(mawReady()&&overBuddy(ev)){setMask(true);if(phone)closeWin('trash');if(!reduce){burstAt(ev.clientX,ev.clientY,10);play([[{f:'squash',happy:1},100],[{f:'stretch',hop:3,happy:1},140],[{f:'squash',hop:0},70],[{f:'idle',happy:1},400],[RESET,0]])}}};
       it.addEventListener('pointermove',mv);it.addEventListener('pointerup',up);it.addEventListener('pointercancel',up);
     });
   }
@@ -2264,7 +2603,7 @@ function gameLit(){try{const d=JSON.parse(localStorage.getItem('tos_game'));retu
 function gameScale(){return isMobile()?1:Math.max(1,Math.min(3,Math.floor((desk.clientWidth-40)/GMW),Math.floor((desk.clientHeight-96)/GMH)))}
 function gameFront(){const w=WIN.game;return !!(w&&w.open&&!w.min&&topId==='game')}
 /* keys go to the game only while its window is in front and nothing else wants them (menu, alert, boot, saver, Simple view, its own buttons) */
-function gameKeys(){if(!gameFront()||bootOn||ssOn||curMenu||!alertW.hidden||!sv.hidden)return false;const a=document.activeElement;return !(a&&a.closest&&a.closest('input,textarea,select,#w-game [data-act]'))}
+function gameKeys(){if(!gameFront()||bootOn||ssOn||curMenu||!alertW.hidden||!sv.hidden||document.querySelector('#askw:not([hidden])'))return false;const a=document.activeElement;return !(a&&a.closest&&a.closest('input,textarea,select,#w-game [data-act]'))}
 function gameFit(el){
   const k=gameScale(),gm=$('#gm',el);el.style.width='';el.style.height='';
   if(isMobile()){gm.style.width=gm.style.height='';return k}
@@ -2339,7 +2678,7 @@ async function suckIn(src){
   if(reduce||buddy.hidden){trapNow();return}
   diving=true;stopDance();hideBub();perch=null;
   const bSave=buddy.getAttribute('style'),dr=desk.getBoundingClientRect(),br=buddy.getBoundingClientRect();
-  buddy.classList.remove('falling','talk');buddy.style.right='auto';buddy.style.bottom='auto';buddy.style.zIndex='6';
+  buddy.classList.remove('falling','talk');buddy.style.right='auto';buddy.style.bottom='auto';buddy.style.zIndex=String(BUDDY_TOP);
   buddy.style.left=Math.round(br.left-dr.left)+'px';buddy.style.top=Math.round(br.top-dr.top)+'px';buddy.style.transformOrigin='50% 50%';
   const ic=src&&src.getBoundingClientRect?($('.ic',src)||src).getBoundingClientRect():null;
   const C=ic&&ic.width?{x:ic.left+ic.width/2,y:ic.top+ic.height/2}:{x:innerWidth/2,y:innerHeight/2},m={x:br.left+br.width/2,y:br.top+br.height/2};
@@ -2962,7 +3301,7 @@ function homeLand(){
   const dw=desk.clientWidth,dh=desk.clientHeight,bw=buddy.offsetWidth,bh=buddy.offsetHeight,y1=dh-8-bh,y0=-bh-20;
   buddy.style.left=Math.round((dw-bw)/2)+'px';
   const land=()=>{buddy.style.top=y1+'px';buddy.classList.remove('falling');BS.air=0;bRender();saveBuddy();
-    play([[{f:'squash',happy:1},140],[{f:'stretch',hop:2,happy:1},160],[{f:'idle',hop:0,happy:1},900],[RESET,0]]);setTimeout(()=>speak('Home.',2600,true),reduce?0:450)};
+    play([[{f:'squash',happy:1},140],[{f:'stretch',hop:2,happy:1},160],[{f:'squash',hop:0},70],[{f:'idle',happy:1},900],[RESET,0]]);setTimeout(()=>speak('Home.',2600,true),reduce?0:450)};
   if(reduce){land();return}
   buddy.style.top=y0+'px';buddy.classList.add('falling');fallStart=performance.now();BS.air=1;bRender();
   anim(1500,k=>{buddy.style.top=Math.round(y0+(y1-y0)*(1-Math.pow(1-k,3)))+'px'}).then(land);
@@ -2982,37 +3321,64 @@ const WELCOME={
  'socom-tactical-strike':"Tactical Strike. Strategy meets shooter.",bully:"Bully! A brawler at Rockstar.",'max-payne-2':"Max Payne 2. The first Rockstar job."
 };
 const welcomed=new Set();
+/* on a phone a case study's first screen often ends on its one-line summary. Where his words would lie over it,
+   he waits for the first scroll to stop (and for the summary to be out of the way) */
+function whenClear(id,say){
+  const w=WIN[id],body=$('.wbody',w.el);let t=0;
+  const off=()=>{clearTimeout(t);body.removeEventListener('scroll',later)};
+  const later=()=>{clearTimeout(t);t=setTimeout(attempt,400)};
+  function attempt(){
+    if(!w.open||topId!==id){off();return}
+    if($('.rw[aria-busy]',w.el)){later();return}
+    const under=$$('.case-study__accomplishment,.case-study__tagline',w.el).some(e=>{const r=e.getBoundingClientRect();return r.bottom>innerHeight-60&&r.top<innerHeight});
+    if(!under){off();say()}
+  }
+  body.addEventListener('scroll',later,{passive:true});attempt();
+}
+/* is he in front of, or behind, the window that has just opened (and is there a better place)? */
+function inTheWay(id){
+  if(isMobile()||buddy.hidden||carry||bdrag||perch&&(perch.host===id||perch.host==='strip'))return false;
+  const a=buddy.getBoundingClientRect(),b=WIN[id].el.getBoundingClientRect(),m=a.width*.14,dr=desk.getBoundingClientRect();
+  if(a.right-m<=b.left||a.left+m>=b.right||a.bottom-12<=b.top||a.top+m*2>=b.bottom)return false;
+  return !!perch||Math.abs(dr.left+cornerX()-(a.left+a.width/2))>4;
+}
 function mascotWelcome(id){
-  const line=WELCOME[id];if(!line||welcomed.has(id)||buddy.hidden||carry||bdrag)return;
+  const line=WELCOME[id];if(!line||buddy.hidden||carry||bdrag||acting)return;
+  const aside=()=>inTheWay(id)?hopOnto(null):Promise.resolve();
+  if(welcomed.has(id)){aside();return}
   welcomed.add(id);
-  const say=()=>setTimeout(()=>{if(buddy.hidden||carry)return;speak(line,2600,true);
+  const hello=()=>{if(buddy.hidden||carry)return;helloUp=speak(line,2600,true);
     /* only the very first hello (the Read Me that opens at the start) gets a wave: one arm raised, bobbing between the up-right buckets, the other resting; with a party hat the left arm waves instead */
     if(id==='readme'){const left=BS.hat==='party',W=a=>left?[180-a,330]:[210,a];
-      play([[{f:'stretch',hop:3,happy:1},110],...[0,30,0,30,0,30].map(a=>[{f:'idle',hop:0,happy:1,arms:W(a)},110]),[{arms:undefined},150],[RESET,0]])}
-    else play([[{f:'stretch',hop:3,happy:1},110],[{f:'idle',hop:0},260],[RESET,0]])},350);
-  /* the first time Work opens, the mascot hops up onto it first (when there is room) */
-  if(id==='work')hopOnto(id).then(say);else say();
+      play([[{f:'squash',happy:1},60],[{f:'stretch',hop:3,happy:1},110],[{f:'squash',hop:0},60],...[0,30,0,30,0,30].map(a=>[{f:'idle',hop:0,happy:1,arms:W(a)},110]),[{arms:undefined},150],[RESET,0]])}
+    else play([[{f:'squash',happy:1},60],[{f:'stretch',hop:3,happy:1},110],[{f:'squash',hop:0},60],[{f:'idle'},260],[RESET,0]])};
+  const say=()=>setTimeout(()=>{if(isMobile()&&PB[id])whenClear(id,hello);else hello()},350);
+  /* the first time Work opens, the mascot hops up onto it first, if there is room above it. Otherwise, as for any window, he only steps out from under it */
+  if(id==='work')hopOnto(id).then(ok=>ok||aside()).then(say);else aside().then(say);
 }
 
 
 if(!reduce){
   /* a sweat drop that forms, swells, runs and drips (mascot/anim_fx.js) while a scared moment has BS.sw set */
   let swI=0;setInterval(()=>{if(!BS.sw||buddy.hidden)return;swI=(swI+1)%4;BS.fx=[fxAt('sweat',swI)];bRender()},150);
-  /* idle: calm and subtle, he is on screen while people read. No breathing in and out; every IDLE_MS the outline just settles into the next of two close boil variants
-     (about 4% of his pixels change, mascot/body.js). The nap keeps its own slow breathing. */
+  /* idle: calm and subtle, he is on screen while people read. No breathing in and out; every IDLE_MS the leaf sways 1 px (look.ll). The nap keeps its own slow breathing. */
   const IDLE_MS=2200;
-  setInterval(()=>{if(seq.length||buddy.hidden||buddy.classList.contains('falling')||buddy.classList.contains('carried'))return;if(BS.f==='breath')BS.f='idle';BS.bv=((BS.bv|0)+1)%2;bRender()},IDLE_MS);
+  setInterval(()=>{if(seq.length||buddy.hidden||buddy.classList.contains('falling')||buddy.classList.contains('carried'))return;if(BS.f==='breath')BS.f='idle';BS.ll=BS.ll?0:1;bRender()},IDLE_MS);
   /* perched with his centre within 7 art px of a ledge end he leans out over it, a shoe hanging, and wobbles back (mascot/anim_ground.js 8, 9; flip:1 at the left end) */
-  setInterval(()=>{if(!perch||seq.length||buddy.hidden||BS.sleep||BS.pose||BS.hold||BS.hat==='shades'||buddy.classList.contains('falling')||buddy.classList.contains('carried')||diving)return;
+  setInterval(()=>{if(!perch||seq.length||acting||buddy.hidden||BS.sleep||BS.pose||BS.hold||BS.hat==='shades'||buddy.classList.contains('falling')||buddy.classList.contains('carried')||diving)return;
     const L=ledgeNow(perch);if(!L)return;const k=buddy.offsetWidth/CELL_W,fl=perch.dx<=7*k?1:L.w-perch.dx<=7*k?0:-1;if(fl<0)return;
     const o={pose:'ground:8',flip:fl,air:1,arms:[180,0]};play([[o,800],[{...o,pose:'ground:9'},900],[o,700],[RESET,0]])},3200);
+  /* one fidget every 20 to 40 s, never while someone is scrolling, typing or using him */
+  let lastDo=0;['wheel','scroll','keydown','pointerdown','touchmove'].forEach(t=>addEventListener(t,()=>{lastDo=performance.now()},{capture:true,passive:true}));
+  const calm=()=>!(buddy.hidden||document.hidden||seq.length||acting||carry||bdrag||diving||lureN||BS.sleep||BS.pose||BS.face||BS.pens||BS.sw||ssOn||bootOn||curMenu||!alertW.hidden||!sv.hidden||gameFront()||endEl.classList.contains('on')||/falling|carried|talk/.test(buddy.className));
+  (function later(ms){setTimeout(()=>{if(!calm()||performance.now()-lastDo<4000){later(2500);return}doFidget();later(20000+Math.random()*20000)},ms)})(20000);
   /* a blink is a lid coming down: half, shut, half, open (mascot/faces.js LIDS); skipped asleep and while an authored face is up */
   (function blink(){setTimeout(()=>{if(BS.sleep||window.MASCOT.FACES[BS.face]){blink();return}
-    BS.lid=2;bRender();setTimeout(()=>{BS.lid=0;BS.blink=1;bRender();setTimeout(()=>{BS.blink=0;BS.lid=2;bRender();setTimeout(()=>{BS.lid=0;bRender();blink()},60)},60)},60)},2400+Math.random()*3000)})();
+    BS.lid=2;bRender();setTimeout(()=>{BS.lid=0;BS.blink=1;bRender();setTimeout(()=>{BS.blink=0;BS.lid=2;bRender();setTimeout(()=>{BS.lid=BS.rest|0;bRender();blink()},60)},60)},60)},2400+Math.random()*3000)})();
 }
 let mx=0,my=0,raf=0;
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;if(!raf)raf=requestAnimationFrame(look)});
-function look(){raf=0;if(buddy.hidden)return;const r=bcv.getBoundingClientRect();const cx=r.left+r.width/2,cy=r.top+r.height*.55;
+function look(){raf=0;if(buddy.hidden||acting)return;const r=bcv.getBoundingClientRect();const cx=r.left+r.width/2,cy=r.top+r.height*.55;
   const dx=mx-cx,dy=my-cy;let d=[0,0];
   if(Math.hypot(dx,dy)>28){const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4));d=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]][(a+8)%8]}
   if(d[0]!==BS.dir[0]||d[1]!==BS.dir[1]){BS.dir=d;bRender()}}
@@ -3030,18 +3396,18 @@ function paintMarks(){[logoC,gripC].forEach(c=>endingDone&&c===logoC?starMark(c)
 function cycleLogo(){logoIdx=(logoIdx+1)%12;paintMarks();const l=$('#logo');if(!reduce){l.classList.add('spin');setTimeout(()=>l.classList.remove('spin'),90)}}
 
 /* ================= menus ================= */
-const menuEl=$('#menu');let curMenu=null;
+const menuEl=$('#menu');let curMenu=null;const menuX={};   /* items added by a discovery module, after the menu's own */
 const MENUS={
  seed:()=>[['About J Tyler McCulloch',()=>openWin('about',$('#logo'))],'-',['Read Me',()=>openWin('readme',$('#logo'))],['Contacts',()=>openWin('contacts',$('#logo'))],'-',['Control Panel',()=>openWin('cpanel',$('#logo'))],...(endingDone?[['Achievements',()=>openWin('achv',$('#logo'))]]:[]),'-',['View',()=>openWin('view',$('#logo'))],['Restart',restart]],
  file:()=>[['Read Me',()=>openWin('readme')],['Work',()=>openWin('work')],['Career',()=>openWin('career')],['How I Work',()=>openWin('how')],["Who I've Worked With",()=>openWin('worked')],'-',['Close Window',()=>topId&&closeWin(topId),'Esc',!topId||WIN[topId].keep]],
  view:()=>[['as Icons',()=>{setView('icons');openWin('work')},null,false,view==='icons'],['as List',()=>{setView('list');openWin('work')},null,false,view==='list'],'-',['Simple view',openSimple],['80s version',()=>set80(!v80on),null,false,v80on]],
  window:()=>order.length?order.map(id=>[WIN[id].title,()=>{if(WIN[id].min){restoreWin(id);return}shade(id,false);focusWin(id,{bump:true})},null,false,id===topId]):[['Read Me',()=>openWin('readme')]],
  wakeup:()=>[[gameFs?'Exit Full Screen':'Full Screen',toggleFs,gameFs?'Esc':null],['Options…',openWakeOpts],'-',[quitDead?'No Escape':'Quit',wakeQuit,null,false,undefined,true]],
- special:()=>[['Clear Seeds',clearSeeds,null,seeds===0],['Preview 100 seeds',showAlert,'C'],['Preview 404',show404]]
+ special:()=>[['Clear Seeds',clearSeeds,null,seeds===0]]
 };
 function openMenu(btn,focusFirst){
   closeMenu(false);curMenu=btn;btn.setAttribute('aria-expanded','true');
-  const items=MENUS[btn.dataset.menu]();
+  const items=[...MENUS[btn.dataset.menu](),...(menuX[btn.dataset.menu]||[]).flatMap(f=>f())];
   menuEl.innerHTML='<div class="mi-in"></div>';const box=menuEl.firstChild;menuEl.setAttribute('aria-label',btn.textContent.trim()||'Seed menu');
   items.forEach(it=>{if(it==='-'){const s=document.createElement('div');s.className='msep';s.setAttribute('role','separator');box.appendChild(s);return}
     const [label,fn,key,dis,chk,keep]=it;const b=document.createElement('button');b.className='mi';
@@ -3070,7 +3436,7 @@ document.addEventListener('pointerdown',e=>{if(curMenu&&!menuEl.contains(e.targe
 /* ================= alert ================= */
 const alertW=$('#alertw');let alertRet=null;
 const alC=$('#alc').getContext('2d');
-let alertOk=null;function showAlert(txt,btn,ok,sad){closeMenu(false);alertRet=document.activeElement;const at=$('#alt');if(typeof txt==='string')at.innerHTML=txt;else at.textContent='You planted 100 seeds.';$('#alok').textContent=typeof btn==='string'?btn:'OK';alertOk=typeof ok==='function'?ok:null;drawBuddy(alC,{f:'idle',blink:0,dir:[0,-1],happy:sad?0:1,stage:4,hop:0});alertW.hidden=false;$('#alok').focus();if(sad)return;BS.stage=4;play([[{f:'squash',happy:1},60],[{f:'stretch',hop:3},60],[{hop:6},90],[{f:'idle',hop:3},60],[{f:'squash',hop:0},60],[{f:'idle'},240],[{happy:0},0]])}
+let alertOk=null;function showAlert(txt,btn,ok,sad){closeMenu(false);alertRet=document.activeElement;const at=$('#alt');if(typeof txt==='string')at.innerHTML=txt;else at.textContent='You planted 100 seeds.';$('#alok').textContent=typeof btn==='string'?btn:'OK';alertOk=typeof ok==='function'?ok:null;drawBuddy(alC,sad?{lv:'S1',blink:0,dir:[0,1],face:'worry',lf:'droop',stage:1,so:1}:{f:'idle',blink:0,dir:[0,-1],happy:1,stage:4,hop:0,so:1});alertW.hidden=false;$('#alok').focus();if(sad)return;BS.stage=4;play([[{f:'squash',happy:1},60],[{f:'stretch',hop:3},60],[{hop:6},90],[{f:'idle',hop:3},60],[{f:'squash',hop:0},60],[{f:'idle'},240],[{happy:0},0]])}
 function hideAlert(){alertW.hidden=true;stage();const f=alertOk;alertOk=null;if(alertRet&&document.contains(alertRet))alertRet.focus({preventScroll:true});if(f)f()}
 $('#alok').addEventListener('click',hideAlert);
 alertW.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();$('#alok').focus()}if(e.key==='Enter'){e.preventDefault();hideAlert()}});
@@ -3089,20 +3455,18 @@ document.addEventListener('keydown',e=>{
     if(gameFs&&topId==='game'){e.preventDefault();toggleFs();return}
     if(topId){if(topId!=='game')e.preventDefault();closeWin(topId);return}
   }
-  if(!alertW.hidden||gameFront())return;
-  if((e.key==='c'||e.key==='C')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName))showAlert();
 });
 
 /* ================= name decode (once, ends legible) ================= */
 const AZ='ABCDEFGHJKLMNOPQRSTUVWXYZabcdefghkmnopqrstuvwxyz';
-function decode(){
-  const h=$('#name'),span=h.firstElementChild;
+function decode(h){
+  const span=h.firstElementChild;
   if(reduce){span.textContent=NAME;return}
   span.innerHTML=[...NAME].map(c=>`<span class="ch">${c===' '?'&nbsp;':c}</span>`).join('');
   const chs=$$('.ch',span);chs.forEach(s=>{s.style.width=s.getBoundingClientRect().width+'px'});
-  const t0=performance.now(),at=chs.map((_,i)=>140+i*48+Math.random()*60);
+  const t0=performance.now(),at=chs.map((_,i)=>60+i*260/chs.length+Math.random()*30);   /* about 350 ms in all */
   (function step(t){let done=true;chs.forEach((s,i)=>{if(NAME[i]===' ')return;if(t-t0>=at[i]){s.textContent=NAME[i]}else{done=false;s.textContent=AZ[Math.floor(Math.random()*AZ.length)]}});
-    if(!done)setTimeout(()=>requestAnimationFrame(step),45);else span.textContent=NAME})(t0);
+    if(!done)setTimeout(()=>requestAnimationFrame(step),40);else span.textContent=NAME})(t0);
 }
 
 /* ================= clock ================= */
@@ -3117,12 +3481,12 @@ if(!canHover&&'IntersectionObserver' in window){
 
 /* the site's old anchors still work: index.html#work, #about, #experience, #contact, and #<project-slug> open the matching window */
 const HASHWIN={work:'work',about:'about',experience:'career',career:'career',contact:'contacts',contacts:'contacts',approach:'how',skills:'how',how:'how',companies:'worked',unreleased:'trash',press:'view',view:'view'};
-function openHash(h){const id=HASHWIN[h]||SLUGID[h];if(id&&(WIN[id]||PB[id]))openWin(id)}
+function openHash(h){if(h==='404'){show404();return}const id=HASHWIN[h]||SLUGID[h];if(id&&(WIN[id]||PB[id]))openWin(id)}
 function routeHash(){let h;try{h=decodeURIComponent(location.hash.slice(1))}catch{return}if(h){viaNext='hash';try{openHash(h)}finally{viaNext=null}}}
-addEventListener('hashchange',routeHash);
+addEventListener('hashchange',()=>{if(!hashQuiet)routeHash()});
 
 /* ================= boot ================= */
-const boot=$('#boot');let bootOn=false,bootTimers=[];
+const boot=$('#boot');let bootOn=false,bootTimers=[],boots=0;
 function startDesktop(fromBoot){
   if(wakeNew){wakeNew=false;wakePulse()}
   if(homeNew){homeNew=false;fitCards();homeLand();return}
@@ -3131,34 +3495,73 @@ function startDesktop(fromBoot){
   /* on a phone, or where Read Me would fill the whole screen, the desktop shows first and Read Me waits for a tap */
   const rm=WIN.readme.el;let full=isMobile();
   if(!full&&!WIN.readme.open){rm.hidden=false;full=rm.offsetWidth>=desk.clientWidth-40||rm.offsetHeight>=desk.clientHeight-40;rm.hidden=true}
-  if(full&&!WIN.readme.open)return;
+  if(full&&!WIN.readme.open){if(isMobile())decodeName($('.phid .pn'));return}
   /* Read Me opens as if its desktop icon had just been clicked: the icon is selected and dips, and the window zooms out of it */
   const ric=$('#ic-readme');
   if(WIN.readme.open)focusWin('readme',{bump:true});
   else if(ric){selIcon(ric);if(!reduce){ric.classList.remove('press');void ric.offsetWidth;ric.classList.add('press');setTimeout(()=>ric.classList.remove('press'),400)}TK.quiet(()=>openWin('readme',ric))}
   else TK.quiet(()=>openWin('readme',r));
-  (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(decode,reduce?0:200));
+  /* decode while the window is still opening; it measures the letters, so give the name's font a moment first */
+  decodeName($('#name'));
+}
+function decodeName(h){
+  const cs=getComputedStyle(h),go=()=>decode(h);
+  Promise.race([document.fonts?document.fonts.load(`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,NAME):null,wait(250)]).then(go,go);
 }
 function finishBoot(){
   if(!bootOn)return;bootOn=false;bootTimers.forEach(clearTimeout);bootTimers=[];
-  const home=homeNew;startDesktop(true);if(!home)routeHash();boot.classList.add('done');setTimeout(()=>{boot.hidden=true;boot.classList.remove('done','go')},60);
+  const home=homeNew;startDesktop(true);if(!home)routeHash();boot.classList.add('done');setTimeout(()=>{boot.hidden=true;boot.classList.remove('done','go')},60);emit('boot:end',{});
 }
-function runBoot(){
-  if(reduce){boot.hidden=true;const home=homeNew;startDesktop(false);if(!home)routeHash();return}
+/* arriving from one of the site's own pages, or to one of its anchors: the visitor has already landed, so no boot card. Restart still boots */
+function arrivedInside(){
+  try{const h=decodeURIComponent(location.hash.slice(1));if(h==='404'||Object.hasOwn(HASHWIN,h)||Object.hasOwn(SLUGID,h))return true}catch(_){}
+  return document.referrer.startsWith(location.origin+'/')}
+function runBoot(skip){
+  boots++;emit('boot:start',{n:boots,el:boot});
+  if(reduce||skip){boot.hidden=true;const home=homeNew;startDesktop(false);if(!home)routeHash();emit('boot:end',{});return}
   boot.hidden=false;boot.classList.remove('done','go');void boot.offsetWidth;boot.classList.add('go');bootOn=true;
   let k=logoIdx;paintMark(bootC,k,'#FFF3E6');
   const cyc=()=>{if(!bootOn)return;k=(k+1)%12;paintMark(bootC,k,'#FFF3E6');bootTimers.push(setTimeout(cyc,110))};bootTimers.push(setTimeout(cyc,110));
-  bootTimers.push(setTimeout(finishBoot,1250));
+  bootTimers.push(setTimeout(finishBoot,850));
 }
 boot.addEventListener('pointerdown',finishBoot);
-function restart(){for(const k in WIN)if(WIN[k].open&&k!=='readme')closeWin(k);runBoot()}
+function restart(){restarting=true;for(const k in WIN)if(WIN[k].open&&k!=='readme')closeWin(k);restarting=false;runBoot()}
 
 let rzT=0;
 addEventListener('resize',()=>{for(const k in WIN)if(WIN[k].open&&!WIN[k].min)clampWin(WIN[k].el);fitCards();if(fxC||FXL.flood||FXL.heat)deskFx()});
 let wsz='';new ResizeObserver(()=>{const k=desk.clientWidth+'x'+desk.clientHeight;if(k===wsz)return;wsz=k;clearTimeout(rzT);rzT=setTimeout(buildWall,wall.width?120:0)}).observe(desk);
 
-paintMarks();stage();renderStrip();updInd();BS.mask=PREF(MASK_KEY,'0')==='1'?1:0;bRender();syncSkull();syncWake();runBoot();
-if(QA)window.__b={setHat,setWall,ssStart,ssStop,makeHeap,sowHeap,dance,wither,get compost(){return compost},get bin(){return bin},get unr(){return unr},setMask,syncSkull,vxCollect,get crash(){return crash},unrOut,unrIn,unrOpen,unrTryAgain,binFeed,mawEat,get BS(){return BS},toCompost,trashDive,sproutFate,set80,show404,get v80on(){return v80on},plant,plants,sprout,bloom,eat,crumble,bubbleP:v=>{BUBBLE_P=v},get perch(){return perch},ditherIn,clearDither,get bubbles(){return speakN},dropBuddy,hopOnto,logoClick,discoveryClick,get logoN(){return logoN},get ST(){return ST},get endingDone(){return endingDone},plant:plant,showAlert,openWin,closeWin,setView,get carry(){return carry},get seeds(){return seeds},get top(){return topId},
+paintMarks();stage();renderStrip();updInd();BS.mask=PREF(MASK_KEY,'0')==='1'?1:0;bRender();syncSkull();syncWake();runBoot(arrivedInside());
+/* ================= the bridge for the discovery modules in discover/ (contract: discover/README.md). Getters, so a module always reads the current value ================= */
+window.OS={desk,projects:P,qa:QA,phone:isMobile,canHover,get reduce(){return reduce},
+  on(n,f){(HOOK[n]=HOOK[n]||[]).push(f);if(n==='page')pages.forEach(el=>f(pageOf(el)));return ()=>{HOOK[n]=HOOK[n].filter(g=>g!==f)}},emit,
+  /* true while something else has the screen: the boot, a menu, a dialog, the screen saver, the Simple view, the crash or the game */
+  get busy(){return !!(bootOn||curMenu||ssOn||!alertW.hidden||!sv.hidden||crash.go||gameFront()||document.querySelector('.gdk,#askw:not([hidden])'))},
+  win:{all:WIN,order,get front(){return topId},make:makeWin,open:openWin,close:closeWin,focus:focusWin,min:minimizeWin,restore:restoreWin,accent:setAccent,zoomRects},
+  mascot:{el:buddy,canvas:bcv,look:BS,RESET,CELL_W,CELL_H,SOLE,play,render:bRender,fx:fxAt,dust:dustFx,say:(t,ms)=>speak(t,ms,true),sayOnce,hush:hideBub,
+    get hidden(){return buddy.hidden},get carry(){return carry},get playing(){return seq.length>0},get perch(){return perch},set perch(v){perch=v},
+    /* away: he cannot take a new pose at all (carried, falling, in the Trash, dancing, asleep). busy: or he is in the middle of one */
+    get away(){return !!(buddy.hidden||carry||diving||danceT||BS.sleep||lureN||buddy.classList.contains('falling'))},
+    get busy(){return !!(this.away||bdrag||(seq.length&&!fidget)||acting)},
+    /* take him over: stop() is called when anything else needs him (a click, a drag, a seed to eat). act(null) gives him back (discover/desk/act.js) */
+    act(stop){if(stop){endFidget();clearTimeout(seqT);seq=[];acting=stop}else if(acting){acting=null;gaze()}},
+    trash:trashFrame,
+    get trapped(){return trapped},ledges,ledge:ledgeNow,feet:FEET,hopOnto,drop:dropBuddy,over:overBuddy,lure,show:setMascot,dance,stopDance,hat:setHat,mask:setMask},
+  plants:{all:plants,PW,PH,PX,colours:PETAL,compost,get count(){return seeds},set count(v){seeds=v;setCount()},add:plant,regrow,sprout,bloom,wither,crumble,remove:dropPlant,heap:makeHeap,sow:sowHeap,
+    draw:drawPlant,steps,place:plantEl,crowd,nudge,burst,clear:clearSeeds,syncCompost:updCompost},
+  wall:{canvas:wall,get key(){return WALLK},set:setWall,build:buildWall,get stars(){return stars},get moon(){return moonAt()},
+    /* a wallpaper that shows in the Control Panel; draw(ctx,w,h) */
+    add(k,label,draw){if(wallX[k])return;wallX[k]={draw};$('[aria-labelledby="cpw"]',WIN.cpanel.el).insertAdjacentHTML('beforeend',radio('wall',k,label,WALLK===k));if(WALLK===k)buildWall()}},
+  saver:{get on(){return ssOn},start:ssStart,stop:ssStop},
+  eighties:{get on(){return v80on},set:set80},
+  /* fn returns the items to add at the end of a menu each time it opens: [label, action, key, disabled] or '-' */
+  menu(id,fn){(menuX[id]=menuX[id]||[]).push(fn)},
+  /* one more row in the Achievements window; fn returns its number. Gives back a function that writes the numbers again */
+  achievement(label,fn){const li=document.createElement('div');li.className='ar';li.setAttribute('role','listitem');li.innerHTML='<span class="al"></span><b class="av"></b>';li.firstChild.textContent=label;$('.ach-list',WIN.achv.el).appendChild(li);achX.push({el:li.lastChild,fn});renderAch();return renderAch},
+  art:{art,svg,svgU,PAL,ICON,INK,blit,B4,B8},anim,wait,lerp,burstAt,ghost:{make:makeGhost,put:putGhost,drop:dropGhost},selIcon,restart,
+  /* stop everything that could still write to storage (discover/desk/reset.js, just before it wipes) */
+  quit(){emit('quit',{});osFx.clear();if(game){game.destroy();game=null}}};
+if(QA)window.__b={setHat,setWall,ssStart,ssStop,makeHeap,sowHeap,dance,wither,get compost(){return compost},get bin(){return bin},get unr(){return unr},setMask,syncSkull,vxCollect,get crash(){return crash},unrOut,unrIn,unrOpen,unrTryAgain,binFeed,mawEat,get BS(){return BS},toCompost,trashDive,sproutFate,set80,show404,doFidget,setMascot,scare,openEnding,lure,get v80on(){return v80on},plant,plants,sprout,bloom,eat,crumble,bubbleP:v=>{BUBBLE_P=v},get perch(){return perch},ditherIn,clearDither,get bubbles(){return speakN},dropBuddy,hopOnto,logoClick,discoveryClick,get logoN(){return logoN},get ST(){return ST},get endingDone(){return endingDone},plant:plant,showAlert,openWin,closeWin,setView,get carry(){return carry},get seeds(){return seeds},get top(){return topId},
   /* Wake Up: unlock the icon without the crash, let the game window be closed, or forget the unlock (reload after) */
   wake(){if(unr.on)unrReset();if(WIN.crash.open)closeWin('crash');if(PREF(GAME_KEY,'')==='')PSET(GAME_KEY,'on');addWakeIcon(true);crumbleUnr();wakeNew=false;wakePulse()},
   releaseGame:()=>releaseWin('game'),unwake:()=>{PSET(GAME_KEY,'');PSET(SEED_KEY,'');PSET(SCORCH_KEY,'');scorchApply(0);delete fxLv.scorch;PSET(TRAP_KEY,'');PSET(MIN_KEY,'');PSET(BEG_KEY,'')},openGame,

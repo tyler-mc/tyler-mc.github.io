@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Refresh the ?v= cache-busting hash on the site's CSS and JS files in every HTML page
-(styles.css, script.js, page.js, analytics.js, and the desktop's os.css, os.js, os-data.js, rw.css, plain.css, os-page.css).
+(styles.css, script.js, page.js, diagrams.js, analytics.js, and the desktop's os.css, os.js, os-data.js, rw.css, plain.css, os-page.css, print.css, and everything in discover/).
+Also writes the import map and the desktop's list of discovery scripts into index.html.
 A reference without ?v= gets one (Umami's own script.js, on cloud.umami.is, is left alone). Run it after editing or regenerating any of those files:
 
     python3 tools/build_os.py && python3 tools/build_shell.py && python3 tools/bump_assets.py
@@ -11,7 +12,9 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSETS = ['styles.css', 'script.js', 'page.js', 'os.css', 'os.js', 'os-data.js', 'rw.css', 'plain.css', 'os-page.css', 'analytics.js', 'mascot/atlas.classic.js']
+# the discovery files (discover/README.md): every .js in the folder is versioned like the rest
+discover = sorted(os.path.relpath(p, ROOT).replace(os.sep, '/') for p in glob.glob(os.path.join(ROOT, 'discover', '**', '*.js'), recursive=True))
+ASSETS = ['styles.css', 'script.js', 'page.js', 'diagrams.js', 'os.css', 'os.js', 'os-data.js', 'rw.css', 'plain.css', 'os-page.css', 'print.css', 'analytics.js', 'mascot/atlas.classic.js'] + discover
 
 hashes = {}
 for name in ASSETS:
@@ -35,6 +38,24 @@ index = os.path.join(ROOT, 'index.html')
 with open(index, encoding='utf-8') as f:
     html = f.read()
 updated = re.sub(r'<!-- importmap:start -->.*?<!-- importmap:end -->', lambda m: import_map, html, flags=re.S)
+if updated != html:
+    with open(index, 'w', encoding='utf-8') as f:
+        f.write(updated)
+
+# the desktop's list of discovery scripts: finds.js, everywhere.js, critters.js (which fetches discover/critters/<page>.js when that window opens, so it
+# carries their versions) and every module in discover/desk/, found by itself
+critters = ','.join(f'"{os.path.basename(n)[:-3]}":"{hashes[n]}"' for n in discover if n.startswith('discover/critters/'))
+# fetched only once os.js is running, so that on a slow line they never hold up the desktop; run in this order (async = false)
+late = ['finds.js', 'everywhere.js', 'critters.js'] + [n[len('discover/'):] for n in discover if n.startswith('discover/desk/')]
+tags = ['<script>', '(function (list) { list.forEach(function (u, i) {', "  var s = document.createElement('script'); s.src = u; s.async = false;",
+        f"  if (/critters/.test(u)) s.dataset.pages = '{{{critters}}}';",
+        "  if (i === list.length - 1) s.onload = s.onerror = function () { window.__discover = 1; dispatchEvent(new Event('discover:ready')); };",
+        '  document.body.appendChild(s);', '}); })([']
+tags += [f'"/discover/{n}?v={hashes["discover/" + n]}"' + (',' if n != late[-1] else '') for n in late]
+tags += [']);</script>']
+with open(index, encoding='utf-8') as f:
+    html = f.read()
+updated = re.sub(r'<!-- discover:start -->.*?<!-- discover:end -->', lambda m: '<!-- discover:start -->\n' + '\n'.join(tags) + '\n<!-- discover:end -->', html, flags=re.S)
 if updated != html:
     with open(index, 'w', encoding='utf-8') as f:
         f.write(updated)

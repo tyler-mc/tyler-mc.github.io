@@ -303,7 +303,7 @@
   padding-top: 100px;
   
   overflow: visible;}
-.rw .case-study--deep [id]{scroll-margin-top: 110px;}
+.rw .case-study--deep [id]{scroll-margin-top: calc(var(--bar, 24px) + 24px);}
 .rw .case-study--deep .case-study__back{margin-bottom: 1.1rem;}
 .rw .case-study--page.case-study--deep .case-study__image{height: 220px;
   margin-bottom: 1.25rem;
@@ -346,7 +346,7 @@
     gap: 3rem;}
 .rw .cs-rail{display: block;
     position: sticky;
-    top: 120px;
+    top: calc(var(--bar, 24px) + 24px);
     align-self: start;}}
 .rw .cs-rail__title{margin: 0 0 0.75rem;
   font-family: var(--font-mono);
@@ -380,7 +380,7 @@
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--text-primary);
-  scroll-margin-top: 110px;}
+  scroll-margin-top: calc(var(--bar, 24px) + 24px);}
 .rw .case-study--deep .case-study__content > .cs-h2:first-child{margin-top: 0;}
 .rw .cs-h2__num{font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -644,4 +644,32 @@
 @container (max-width: 640px){.rw .miro .miro-svg--wide{display: none;}
 .rw .miro .miro-svg--narrow{display: block;}}
 @container (min-width: 801px){.rw .pw-frames.pw-frames--grid2{grid-template-columns: repeat(2, minmax(0, 1fr));}}
+.rw .has-video-toggle{position: relative;}
+.rw .video-toggle{position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 2px solid var(--text-primary);
+  background: var(--bg-primary);
+  cursor: pointer;
+  opacity: 0.85;}
+.rw .video-toggle::before{content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0.7rem;
+  height: 0.8rem;
+  border-left: 0.22rem solid var(--text-primary);
+  border-right: 0.22rem solid var(--text-primary);}
+.rw .video-toggle[aria-pressed='true']::before{width: 0;
+  height: 0;
+  border-left: 0.75rem solid var(--text-primary);
+  border-right: 0;
+  border-top: 0.45rem solid transparent;
+  border-bottom: 0.45rem solid transparent;}
+.rw .video-toggle:hover, .rw .video-toggle:focus-visible{opacity: 1;
+  outline: 2px solid var(--accent-red);
+  outline-offset: 2px;}
 .rw .spin-stats .cs-stat__num{font-size: clamp(2.4rem, 5vw, 3.6rem);}

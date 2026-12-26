@@ -43,3 +43,21 @@ html.os #plain{display:none}
 .anchor-alias{display:block;position:relative;top:-24px;height:0}
 .pl-foot{margin-top:56px;color:#55524C;font-size:14px}
 .pl-foot p{margin:0}
+/* the full stop after the last line opens its eyes, looks round, shuts them and rolls on a little (pointer or tap; it stays where it rolled to).
+   All of it is here, so it works without a script; the script only counts it */
+.pl-dot{position:relative;display:inline-block;width:6px;height:6px;margin-left:2px;cursor:default;-webkit-tap-highlight-color:transparent}
+.pl-dot::before{content:"";position:absolute;inset:-19px -32px -19px -4px}
+.pl-dot b{position:absolute;left:0;bottom:0;width:6px;height:6px;transition:transform 0s 1e6s}
+.pl-dot b::before,.pl-dot b::after{content:"";position:absolute}
+.pl-dot b::before{left:0;bottom:0;width:6px;height:6px;border-radius:50%;background:#FF3333}
+.pl-dot b::after{left:1px;bottom:5px;width:16px;height:7px;opacity:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%231A1716' d='M2 4h5v1h-5z'/%3E%3Cpath fill='%231A1716' d='M9 4h5v1h-5z'/%3E%3Cpath fill='%231A1716' d='M19 0h3v1h1v5h-1v1h-3v-1h-1v-5h1z'/%3E%3Cpath fill='%23fff' d='M19 1h3v5h-3z'/%3E%3Cpath fill='%231A1716' d='M19 3h2v2h-2z'/%3E%3Cpath fill='%231A1716' d='M26 0h3v1h1v5h-1v1h-3v-1h-1v-5h1z'/%3E%3Cpath fill='%23fff' d='M26 1h3v5h-3z'/%3E%3Cpath fill='%231A1716' d='M26 3h2v2h-2z'/%3E%3Cpath fill='%231A1716' d='M35 0h3v1h1v5h-1v1h-3v-1h-1v-5h1z'/%3E%3Cpath fill='%23fff' d='M35 1h3v5h-3z'/%3E%3Cpath fill='%231A1716' d='M36 3h2v2h-2z'/%3E%3Cpath fill='%231A1716' d='M42 0h3v1h1v5h-1v1h-3v-1h-1v-5h1z'/%3E%3Cpath fill='%23fff' d='M42 1h3v5h-3z'/%3E%3Cpath fill='%231A1716' d='M43 3h2v2h-2z'/%3E%3Cpath fill='%231A1716' d='M51 0h3v1h1v5h-1v1h-3v-1h-1v-5h1z'/%3E%3Cpath fill='%23fff' d='M51 1h3v5h-3z'/%3E%3Cpath fill='%231A1716' d='M51 3h2v2h-2z'/%3E%3Cpath fill='%231A1716' d='M58 0h3v1h1v5h-1v1h-3v-1h-1v-5h1z'/%3E%3Cpath fill='%23fff' d='M58 1h3v5h-3z'/%3E%3Cpath fill='%231A1716' d='M59 3h2v2h-2z'/%3E%3C/svg%3E") 0 0/64px 7px no-repeat;image-rendering:pixelated}
+.pl-dot:hover b{transform:translateX(12px) rotate(360deg);transition:transform .42s steps(6,end) 1.5s}
+.pl-dot:hover b::before{animation:pldot 1.5s steps(1,end)}
+.pl-dot:hover b::after{animation:pleyes 1.5s steps(1,end)}
+@keyframes pldot{0%{transform:none}5%{width:12px;height:12px}10%{width:20px;height:17px}15%,85%{width:18px;height:18px}90%{width:12px;height:11px}95%,100%{width:6px;height:6px}}
+@keyframes pleyes{0%{opacity:0}15%{opacity:1;background-position:0 0}22%{opacity:1;background-position:-16px 0}42%{opacity:1;background-position:-32px 0}64%{opacity:1;background-position:-48px 0}76%{opacity:1;background-position:0 0}85%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .pl-dot:hover b{transform:none;transition:none}
+  .pl-dot:hover b::before{animation:none;width:18px;height:18px}
+  .pl-dot:hover b::after{animation:none;opacity:1;background-position:-48px 0}
+}

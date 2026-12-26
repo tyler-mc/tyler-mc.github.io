@@ -259,6 +259,12 @@ section {
   transform: scale(1.02);
 }
 
+/* pressed: sunk and shifted 1px */
+.btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 2px 2px 0 rgba(128, 128, 128, 0.9);
+}
+
 /* Badge/Tag */
 .tag {
   display: inline-block;
@@ -3383,7 +3389,7 @@ section {
 }
 
 .case-study--deep [id] {
-  scroll-margin-top: 110px;
+  scroll-margin-top: calc(var(--bar, 24px) + 24px);
 }
 
 .case-study--deep .case-study__back {
@@ -3469,7 +3475,7 @@ section {
   .cs-rail {
     display: block;
     position: sticky;
-    top: 120px;
+    top: calc(var(--bar, 24px) + 24px);
     align-self: start;
   }
 }
@@ -3520,7 +3526,7 @@ section {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--text-primary);
-  scroll-margin-top: 110px;
+  scroll-margin-top: calc(var(--bar, 24px) + 24px);
 }
 
 .case-study--deep .case-study__content > .cs-h2:first-child {
@@ -4931,7 +4937,8 @@ section {
   margin-bottom: var(--space-lg);
 }
 
-.spin__hero {
+/* .spin first, or ".spin section" above would override the room for the fixed header */
+.spin .spin__hero {
   padding-top: 8rem;
 }
 

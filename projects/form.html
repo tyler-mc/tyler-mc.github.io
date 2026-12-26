@@ -3,6 +3,28 @@
 
 <head>
     <meta charset="UTF-8">
+<!--
+                         _
+                     .-'' '.
+                    (   __.'
+                     \ '
+                    _/
+                  .'  '.
+                .'      '.
+              .'          '.
+            .'              '.
+           /   ____    ____   \
+          |   |    |  |    |   |
+          |   | [] |  | [] |   |
+          |   |____|  |____|   |
+         .|                    |.
+       .' |         __         | '.
+      (   |                    |   )
+       '.  \                  /  .'
+      .-'''-'._            _.'-'''-.
+     (         )''''''''''(         )
+      '-------'            '-------'
+-->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>FORM | Tyler McCulloch | Lead Game Designer</title>
@@ -52,12 +74,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;1,400&family=Tiny5&display=swap">
-    <link rel="stylesheet" href="../styles.css?v=886f7a89">
-    <link rel="stylesheet" href="../os-page.css?v=a5ed019d">
+    <link rel="stylesheet" href="../styles.css?v=2c15bf0a">
+    <link rel="stylesheet" href="../os-page.css?v=1cab6bb4">
     <link rel="icon" href="../favicon.ico" sizes="any">
     <link rel="icon" href="../images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
     <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/projects/*"},"eagerness":"moderate"}]}</script>
+  <link rel="stylesheet" href="../print.css?v=6937ae47" media="print">
 </head>
 
 <body>
@@ -161,7 +184,7 @@
                 </figure>
                 <p>I balanced the intrinsic motivation of experiencing a surreal world with the layering complication of
                     puzzle mechanics, always keeping the player's emotional journey first.</p>
-                <figure class="dg" role="group" aria-label="A level balance beam. On one end, the intrinsic motivation of experiencing a surreal world. On the other, the layering complication of puzzle mechanics. The pivot under the beam is the player's emotional journey, always kept first.">
+                <figure class="dg" role="group" aria-label="A level balance beam. On one end, the intrinsic motivation of experiencing a surreal world. On the other, the layering complication of puzzle mechanics. The pivot under the beam is the player's emotional journey, always kept first." data-play="balance">
                     <div class="dg__frame">
                         <svg class="dg__wide" viewBox="0 0 720 322" role="img" aria-label="Balance beam: a surreal world against layered puzzle mechanics, resting on the player's emotional journey">
                             <rect x="0" y="0" width="144" height="24" class="ink-fill"/>
@@ -172,12 +195,12 @@
                             <text x="530" y="64" text-anchor="middle" class="t t-b t-caps">Puzzle mechanics</text>
                             <text x="530" y="82" text-anchor="middle" class="t">layering complication</text>
 
-                            <path d="M190 108L226 152L190 196L154 152Z" class="ink" style="fill:#fff"/>
-                            <path d="M190 126L208 152L190 178L172 152Z" class="ink-thin"/>
-                            <path d="M190 141L197 152L190 163L183 152Z" class="ink-fill"/>
-                            <path d="M190 100V92M232 152H240M148 152H140" class="ink-thin"/>
+                            <path d="M190 108L226 152L190 196L154 152Z" class="ink mv-world" style="fill:#fff"/>
+                            <path d="M190 126L208 152L190 178L172 152Z" class="ink-thin mv-world"/>
+                            <path d="M190 141L197 152L190 163L183 152Z" class="ink-fill mv-world"/>
+                            <path d="M190 100V92M232 152H240M148 152H140" class="ink-thin mv-world"/>
 
-                            <g class="paper">
+                            <g class="paper mv-stack">
                                 <rect x="478" y="182" width="104" height="13"/>
                                 <rect x="486" y="166" width="104" height="13"/>
                                 <rect x="472" y="150" width="104" height="13"/>
@@ -190,10 +213,10 @@
                             </defs>
                             <path d="M78 174A30 30 0 0 0 78 226" class="ink-dash" marker-start="url(#fo-w-ah)" marker-end="url(#fo-w-ah)"/>
                             <path d="M642 174A30 30 0 0 1 642 226" class="ink-dash" marker-start="url(#fo-w-ah)" marker-end="url(#fo-w-ah)"/>
-                            <rect x="100" y="196" width="520" height="8" class="ink-fill"/>
-                            <rect x="338" y="182" width="44" height="12" rx="6" class="ink-thin" style="fill:#fff"/>
-                            <circle cx="360" cy="188" r="3.5" class="ink-fill"/>
-                            <path d="M352 182V185M368 182V185" class="ink-thin"/>
+                            <rect x="100" y="196" width="520" height="8" class="ink-fill mv-beam"/>
+                            <rect x="338" y="182" width="44" height="12" rx="6" class="ink-thin mv-beam mv-vial" style="fill:#fff"/>
+                            <circle cx="360" cy="188" r="3.5" class="ink-fill mv-bubble"/>
+                            <path d="M352 182V185M368 182V185" class="ink-thin mv-beam"/>
 
                             <path d="M360 204L322 262H398Z" class="red-fill"/>
                             <path d="M262 262H458" class="ink"/>
@@ -212,21 +235,21 @@
                             <text x="310" y="124" text-anchor="end" class="t t-b t-caps">Puzzle mechanics</text>
                             <text x="310" y="142" text-anchor="end" class="t">layering complication</text>
 
-                            <path d="M78 166L104 201L78 236L52 201Z" class="ink" style="fill:#fff"/>
-                            <path d="M78 183L91 201L78 219L65 201Z" class="ink-thin"/>
-                            <path d="M78 194L83 201L78 208L73 201Z" class="ink-fill"/>
-                            <path d="M78 159V152M110 201H117M46 201H39" class="ink-thin"/>
+                            <path d="M78 166L104 201L78 236L52 201Z" class="ink mv-world" style="fill:#fff"/>
+                            <path d="M78 183L91 201L78 219L65 201Z" class="ink-thin mv-world"/>
+                            <path d="M78 194L83 201L78 208L73 201Z" class="ink-fill mv-world"/>
+                            <path d="M78 159V152M110 201H117M46 201H39" class="ink-thin mv-world"/>
 
-                            <g class="paper">
+                            <g class="paper mv-stack">
                                 <rect x="226" y="225" width="72" height="11"/>
                                 <rect x="232" y="211" width="72" height="11"/>
                                 <rect x="222" y="197" width="72" height="11"/>
                                 <rect x="229" y="183" width="72" height="11"/>
                             </g>
 
-                            <rect x="20" y="236" width="280" height="7" class="ink-fill"/>
-                            <rect x="144" y="224" width="32" height="10" rx="5" class="ink-thin" style="fill:#fff"/>
-                            <circle cx="160" cy="229" r="3" class="ink-fill"/>
+                            <rect x="20" y="236" width="280" height="7" class="ink-fill mv-beam"/>
+                            <rect x="144" y="224" width="32" height="10" rx="5" class="ink-thin mv-beam mv-vial" style="fill:#fff"/>
+                            <circle cx="160" cy="229" r="3" class="ink-fill mv-bubble"/>
 
                             <path d="M160 243L134 287H186Z" class="red-fill"/>
                             <path d="M96 287H224" class="ink"/>
@@ -300,7 +323,7 @@
                 <span class="case-study__nav-label">← Previous</span>
                 <span class="case-study__nav-title">Marvel: Dimension of Heroes</span>
             </a>
-            <a href="petras-planet.html" class="case-study__nav-link case-study__nav-link--next">
+            <a href="petras-planet.html" class="case-study__nav-link case-study__nav-link--next" data-art="../images/Petra_Shot1.webp" data-acc="#DF4C1A" data-ink="#1A1716" data-lift="brightness(1.05)">
                 <span class="case-study__nav-label">Next →</span>
                 <span class="case-study__nav-title">Petra's Planet</span>
             </a>
@@ -316,11 +339,18 @@
 
     <script defer src='https://static.cloudflareinsights.com/beacon.min.js'
         data-cf-beacon='{"token": "8af1412ed9cb4f27834e75b58be35c0e"}'></script>
-    <script src="../page.js?v=45229199" defer></script>
+    <script src="../diagrams.js?v=40ca0df5" defer></script>
+    <script src="../page.js?v=3ff4ba94" defer></script>
   <!-- os:analytics -->
   <script src="../analytics.js?v=9a499a5d"></script>
   <script defer src="https://cloud.umami.is/script.js" data-website-id="0f6eb15d-dcd5-46dd-8fc6-24269aaa06a9" data-domains="jtylermc.ca,www.jtylermc.ca" data-do-not-track="true" data-exclude-hash="true"></script>
   <!-- /os:analytics -->
+  <!-- os:discover -->
+  <script src="../discover/finds.js?v=573194b4" defer></script>
+  <script src="../discover/everywhere.js?v=9c248841" defer></script>
+  <script src="../discover/critters.js?v=32fce47d" defer></script>
+  <script src="../discover/critters/form.js?v=cdc49ff3" defer></script>
+  <!-- /os:discover -->
 </body>
 
 </html>

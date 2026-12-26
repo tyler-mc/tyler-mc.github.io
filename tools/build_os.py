@@ -182,6 +182,7 @@ simple = f'''<!DOCTYPE html>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
   <link rel="stylesheet" href="/plain.css">
+  <style>@media (prefers-reduced-motion:no-preference){{@view-transition{{navigation:auto}}}}</style>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/images/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
@@ -195,10 +196,13 @@ simple = f'''<!DOCTYPE html>
 {press}
 {main_inner}
   </main>
-  <footer class="pl-foot"><p>© 2026 Tyler McCulloch</p></footer>
+  <footer class="pl-foot"><p>© 2026 Tyler McCulloch<i class="pl-dot" aria-hidden="true"><b></b></i></p></footer>
 </div>
 <script src="/analytics.js"></script>
 <script defer src="https://cloud.umami.is/script.js" data-website-id="0f6eb15d-dcd5-46dd-8fc6-24269aaa06a9" data-domains="jtylermc.ca,www.jtylermc.ca" data-do-not-track="true" data-exclude-hash="true"></script>
+<script src="/discover/finds.js" defer></script>
+<script src="/discover/everywhere.js" defer></script>
+<script src="/discover/pages/simple.js" defer></script>
 </body>
 </html>
 '''

@@ -11,6 +11,7 @@ used = set()
 for f in glob.glob(os.path.join(ROOT, 'projects', '*.html')):
     m = re.search(r'<main.*?</main>', open(f, encoding='utf8').read(), re.S)
     for c in re.findall(r'class="([^"]+)"', m.group(0) if m else ''): used.update(c.split())
+used.update({'video-toggle', 'has-video-toggle'})   # added by script (loadRw in os.js), so no page's HTML names them
 def parse(s):
     out = []; i = 0; n = len(s)
     while i < n:
