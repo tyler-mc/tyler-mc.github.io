@@ -1,5 +1,6 @@
-/* Drag a desktop icon and it comes off like a sticker, with a broad bean asleep in its bed underneath. It does not like the light. Let go and the icon springs back:
-   it can never be moved for good, and a click still opens its window. On a phone: hold, then drag */
+/* Drag a desktop icon and it comes off like a sticker, with a broad bean asleep in its bed underneath. It does not like the light. Let go on the mascot and he
+   holds it, has a thought and tosses it back; let go on the Trash and it goes in (os.js does both); let go anywhere else and it springs back. A click still opens
+   its window. On a phone: hold, then drag. Wake Up comes off too, with no bed under it */
 (() => {
   if (!window.BITS) return;
   const desk = OS.desk, icons = document.getElementById('icons'), { wait } = BITS, FAR = 6, HOLD = 380;
@@ -63,7 +64,7 @@
 
   icons.addEventListener('pointerdown', e => {
     const b = e.target.closest('.icon');
-    if (!b || e.button || grip || b.id === 'ic-wake' || OS.busy) return;
+    if (!b || e.button || grip || OS.busy || b.style.opacity || b.style.visibility) return;
     const fr = b.querySelector('.ic').dataset.fr;
     if (fr && fr !== 'trash') return;   // the mascot is in the can
     const g = grip = { b, id: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, up: false, moved: false };
@@ -82,8 +83,9 @@
     }
     if (d > FAR) g.moved = true;
     g.carry();
+    if (g.moved) OS.icons.carry(e, g.b);
   }, { passive: true });
-  const over = e => { if (grip && e.pointerId === grip.id) let_go(grip); };
+  const over = e => { if (grip && e.pointerId === grip.id) let_go(grip, e); };
   addEventListener('pointerup', over, true);
   addEventListener('pointercancel', over, true);
   addEventListener('blur', () => { if (grip) let_go(grip); });
@@ -113,6 +115,7 @@
       cv.style.transform = `translate(${g.at[0]}px,${g.at[1]}px) rotate(${tilt}deg)`;
     };
     g.carry();
+    if (b.id === 'ic-wake') return;
     g.bed = ground(ic);
     if (!home && !BITS.alone()) home = b;
     wake(g, home === b && !BITS.alone()).catch(console.error);
@@ -144,16 +147,19 @@
   }
   const LITP = { ...CRITTERS.PAL, ...LIT };
 
-  async function let_go(g) {
+  async function let_go(g, e) {
     clearTimeout(g.t);
     if (!g.up) { grip = null; return; }
     if (g.moved) eat = performance.now();
     grip = null;
     const { copy, b, at, bed: d } = g;
-    if (!OS.reduce) for (const k of [.55, .22, .04, -.07, .03, 0]) { copy.style.transform = `translate(${Math.round(at[0] * k)}px,${Math.round(at[1] * k)}px)`; await wait(33); }
+    OS.icons.carry(null, b);
+    const taken = g.moved && e && e.type === 'pointerup' && OS.icons.drop(e, b, copy, at);
+    if (taken) await taken.catch(console.error);
+    else if (!OS.reduce) for (const k of [.55, .22, .04, -.07, .03, 0]) { copy.style.transform = `translate(${Math.round(at[0] * k)}px,${Math.round(at[1] * k)}px)`; await wait(33); }
     copy.remove();
     b.style.opacity = '';
-    d.box.remove();
+    if (d) d.box.remove();
     g.bed = null;
   }
 })();

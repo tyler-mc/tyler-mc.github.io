@@ -1620,7 +1620,7 @@ function eatGlow(){
 }
 const finalFrame=p=>p.st==='bloom'?2:p.st==='seed'?4:p.st==='heap'?0:3;
 /* what is under the pointer: the Trash icon or an open Trash window (not the thing being dragged) */
-function overTrash(pt){for(const n of document.elementsFromPoint(pt.clientX,pt.clientY)){if(n.closest('.pl,#buddy,#bub'))continue;return n.closest('#ic-trash,#w-trash')}return null}
+function overTrash(pt){for(const n of document.elementsFromPoint(pt.clientX,pt.clientY)){if(n.closest('.pl,.food,#buddy,#bub'))continue;return n.closest('#ic-trash,#w-trash')}return null}
 const trashHot=on=>{$('#ic-trash').classList.toggle('hot',!!on);$('#w-trash').classList.toggle('hot',!!on)};
 /* the dragged mascot's drawn body (any opaque pixel of his canvas) against the Trash icon and an open Trash window: the Trash it touches, or null */
 function bodyOverTrash(){
@@ -2273,6 +2273,111 @@ async function mawEat(item,G,from){
   }finally{
     holding=false;dropGhost(G);showItem(item);Object.assign(BS,RESET);bRender();diving=false;buddy.style.zIndex=z0;
   }
+}
+
+/* ================= desktop icons and picked food, dropped on the mascot or the Trash ================= */
+/* his line for each desktop icon, said once per page load like his other lines */
+const ICON_LINES={
+  readme:"It says Read Me. It's a good place to start.",
+  work:"All the games are in here. Careful with it.",
+  about:"This one is all about Tyler. I only get the corner of the screen.",
+  career:"So many jobs. I've only ever had this one.",
+  how:"This is how the work gets done. Mostly, I watch.",
+  worked:"Lots of good teams in this one.",
+  contacts:"Go on, send a message. I'll wait.",
+  view:"One of the things in here makes me disappear. Just so you know.",
+  trash:"You brought me the Trash? I'm a seed. I belong in soil.",
+  wake:"Are you sure you want to wake that up?",
+  garden:"My friends live in there. Hold it level, please."};
+const iconKey=b=>b.id==='ic-wake'?'wake':b.dataset.open;
+/* what a carried icon would be dropped on: 'trash', 'mascot' or null. The Trash cannot go in itself */
+const iconTarget=(pt,b)=>b.id!=='ic-trash'&&overTrash(pt)?'trash':mawReady()&&overBuddy(pt)?'mascot':null;
+let reaching=false;
+function iconCarry(pt,b){
+  const bin=pt&&b.id!=='ic-trash'&&overTrash(pt),near=!!(pt&&!bin&&mawReady()&&!BS.sleep&&overBuddy(pt));trashHot(!!bin);
+  if(near===reaching)return;reaching=near;
+  if(near){stopDance();endFidget();clearTimeout(seqT);seq=[]}
+  if(!diving){Object.assign(BS,RESET,near?{arms:[180,0]}:{});bRender()}
+}
+/* his mitts over the front of what he holds: a canvas of his own size laid on him, above the icon. cx, cy: the middle of the icon in his art pixels */
+const MITT=['..aaa..','.addba.','adbbbba','abbbbca','.abcca.','..aaa..'],MITT_C={a:INK,d:'#FF9A9A',b:'#FF3333',c:'#B01E23'},HOLD_W=17,HOLD_H=13,HOLD_X=21,HOLD_TOP=51;   /* the drawing he holds: at most W by H of his pixels, its top under his mouth */
+function mitts(){
+  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=CELL_W;c.height=CELL_H;c.setAttribute('aria-hidden','true');
+  c.style.cssText='position:fixed;pointer-events:none;z-index:8501;image-rendering:pixelated';document.body.appendChild(c);
+  const paw=(px,py,flip)=>MITT.forEach((r,j)=>{for(let i=0;i<r.length;i++){const q=r[flip?r.length-1-i:i];if(q!=='.'){x.fillStyle=MITT_C[q];x.fillRect(px+i,py+j,1,1)}}});
+  /* w: how wide the thing is, y: its middle, both in his pixels: a mitt over each side */
+  return {at(r,dy,w,y){c.style.left=r.left+'px';c.style.top=r.top+'px';c.style.width=r.width+'px';c.style.height=r.height+'px';c.hidden=!r.width;
+    x.clearRect(0,0,CELL_W,CELL_H);paw(Math.round(HOLD_X-w/2)-4,Math.round(y)-2+dy,false);paw(Math.round(HOLD_X+w/2)-3,Math.round(y)-2+dy,true)},remove(){c.remove()}};
+}
+/* copy: the carried picture, a clone standing where the icon stood and moved by `at` px. Returns a promise while it is dealt with, or null: nothing there */
+function iconDrop(pt,b,copy,at){reaching=false;const t=iconTarget(pt,b);return t==='mascot'?iconHold(b,copy,at):t==='trash'?iconBin(b,copy,at):null}
+function iconMover(b,copy){
+  const r=b.getBoundingClientRect(),q=$('.ic',b).getBoundingClientRect(),home={x:q.left+q.width/2,y:q.top+q.height/2};
+  copy.style.transformOrigin=(home.x-r.left)+'px '+(home.y-r.top)+'px';
+  return {home,put:(x,y,rot=0,sc=1)=>{copy.style.transform=`translate(${Math.round(x-home.x)}px,${Math.round(y-home.y)}px) rotate(${Math.round(rot)}deg) scale(${sc})`}};
+}
+async function iconHold(b,copy,at){
+  const k=iconKey(b),{home,put}=iconMover(b,copy),lb=$('.lb',copy);
+  TK.discover('icon-to-mascot',{item:'desk:'+k});
+  const z0=buddy.style.zIndex;buddy.style.zIndex=String(BUDDY_TOP);diving=true;
+  let holding=false,hands=null;
+  try{
+    stopDance();hideBub();
+    const line=ICON_LINES[k],key='i:'+k,fresh=!!line&&!saidOnce.has(key),ms=fresh?Math.min(7000,Math.max(2400,line.length*45+600)):900;
+    /* in his arms: against his belly, under his mouth, in his own pixels. dy: how far he has sunk */
+    let dy=0,spot=null;
+    /* where its drawing sits inside its picture (each icon fills its square differently), so all of them rest the same way in his arms */
+    const pic=$('.ic svg:not(.selov)',b),bb=pic.getBBox(),vb=pic.viewBox.baseVal,pr=pic.getBoundingClientRect(),px=pr.width/vb.width;
+    const offX=pr.left+(bb.x+bb.width/2)*px-home.x,offY=pr.top+(bb.y+bb.height/2)*px-home.y;
+    const belly=()=>{const r=bcv.getBoundingClientRect();if(r.width){const u=r.width/CELL_W,sc=Math.min(HOLD_W*u/(bb.width*px),HOLD_H*u/(bb.height*px)),w=bb.width*px*sc/u,y=HOLD_TOP+bb.height*px*sc/u/2;
+      spot={x:r.left+HOLD_X*u-offX*sc,y:r.top+(y+dy)*u-offY*sc,sc,w,cy:y,r}}return spot};
+    const hug=()=>{const h=belly();if(!h)return;put(h.x,h.y,0,h.sc);hands.at(buddy.hidden?{width:0,left:0,top:0,height:0}:h.r,dy,h.w,h.cy)};
+    const still={face:0,happy:0,mouth:0,dir:[0,1]},held={...still,f:'idle',arms:[false,false]};
+    if(lb)lb.style.visibility='hidden';copy.style.filter='none';
+    if(reduce){pose(held);hands=mitts();hug();if(fresh)sayOnce(key,line,ms);await wait(fresh?ms+300:700);return}
+    /* he reaches out and takes it */
+    pose({...still,f:'idle',arms:[180,0]});
+    {const h=belly();await anim(220,q=>put(lerp(home.x+at[0],h.x,q),lerp(home.y+at[1],h.y,q),0,lerp(1,h.sc,q)))}
+    /* holds on to it and says what he makes of it */
+    pose(held);hands=mitts();holding=true;hug();
+    (async()=>{while(holding){hug();await nextFrame()}})();
+    if(fresh)sayOnce(key,line,ms);
+    const nod=async()=>{dy=1;pose({lv:'S1'});await wait(150);dy=0;pose({lv:0})};
+    await wait(ms*.5);await nod();await wait(ms*.4);hideBub();
+    /* winds up and tosses it home */
+    dy=2;pose({f:'squash'});await wait(130);
+    const h=belly();holding=false;hands.remove();hands=null;pose({...still,f:'stretch',hop:3,dir:[0,-1],arms:[120,60]});
+    await anim(460,q=>put(lerp(h.x,home.x,q),lerp(h.y,home.y,q)-440*q*(1-q),360*q,lerp(h.sc,1,q)));
+    burstAt(home.x,home.y,8);pose({f:'squash',hop:0,arms:undefined,dir:[0,0]});await wait(80);pose({f:'idle'});await wait(200);
+  }finally{holding=false;if(hands)hands.remove();Object.assign(BS,RESET,{dir:[0,0]});bRender();diving=false;buddy.style.zIndex=z0}
+}
+const trashPop=()=>{const ic=$('#ic-trash .ic');if(ic&&!reduce){ic.classList.remove('pop2');void ic.offsetWidth;ic.classList.add('pop2')}};
+/* into the Trash: it waits there for this visit, and a click puts it back. Nothing is remembered, so a reload has every icon again */
+async function iconBin(b,copy,at){
+  const k=iconKey(b),{home,put}=iconMover(b,copy),x=home.x+at[0],y=home.y+at[1];
+  TK.discover('icon-to-trash',{item:'desk:'+k});
+  if(!reduce)await anim(200,q=>put(x,y+14*q,20*q,1-.85*q));
+  b.style.visibility='hidden';selIcon(null);trashPop();
+  const it=document.createElement('button');it.type='button';it.className='item binned';it.style.width='112px';
+  it.innerHTML='<span class="cmp" aria-hidden="true"></span><span class="nm"></span>';
+  const art=$('.ic svg:not(.selov)',b);if(art)it.firstChild.appendChild(art.cloneNode(true));
+  $('.nm',it).textContent=$('.lb',b).textContent;
+  it.dataset.info=$('.lb',b).textContent+': click to put it back';it.dataset.bin=k;
+  it.addEventListener('click',()=>{it.remove();updTrashCount();b.style.visibility='';trashPop();
+    const q=$('.ic',b).getBoundingClientRect();if(q.width&&!reduce)burstAt(q.left+q.width/2,q.top+q.height/2,8)});
+  $('.tr',WIN.trash.el).appendChild(it);updTrashCount();
+}
+/* something picked off the desktop that is not a plant (a toadstool): he opens wide for it, and it can go in the Trash. cv: its canvas */
+function foodCarry(pt){const bin=pt&&overTrash(pt);lure(pt&&!bin?pt:null);trashHot(!!bin)}
+function foodDrop(pt,cv,key,line){
+  const bin=overTrash(pt),mouth=!bin&&mawReady()&&overBuddy(pt);trashHot(false);
+  if(bin){lure(null);trashPop();return 'trash'}
+  if(!mouth){lure(null);return null}
+  feedFly(cv);lureN=0;TK.discover('eat-'+key);
+  const say=()=>sayOnce(key,line,2200);
+  if(reduce){Object.assign(BS,RESET,{face:'love'});bRender();say();setTimeout(()=>{Object.assign(BS,RESET);bRender()},1400)}
+  else play([...chomp(),[{f:'stretch',mouth:0,face:'love',happy:1,hop:3},130,false,say],[{f:'squash',hop:0},60],[{f:'idle'},900],[RESET,0]]);
+  return 'eaten';
 }
 
 /* ================= Unreleased pulled out of the Trash: it sits on the desktop, glitching, and the mascot does not like it ================= */
@@ -3287,7 +3392,7 @@ function finishGame(){
   gameLeave();
   if(game){game.destroy();game=null}
   gameReveal(false);
-  PSET(GAME_KEY,'done');const ic=$('#ic-wake');if(ic)ic.remove();
+  PSET(GAME_KEY,'done');const ic=$('#ic-wake');if(ic)ic.remove();$$('.binned[data-bin="wake"]',WIN.trash.el).forEach(n=>n.remove());updTrashCount();
   /* he is out: visible again (unless he was switched off) for homeLand's "Home." */
   untrap();PSET(MIN_KEY,'');PSET(BEG_KEY,'');hideGBub();
   if(WIN.game&&WIN.game.open){releaseWin('game');closeWin('game')}
@@ -3558,6 +3663,7 @@ window.OS={desk,projects:P,qa:QA,phone:isMobile,canHover,get reduce(){return red
   menu(id,fn){(menuX[id]=menuX[id]||[]).push(fn)},
   /* one more row in the Achievements window; fn returns its number. Gives back a function that writes the numbers again */
   achievement(label,fn){const li=document.createElement('div');li.className='ar';li.setAttribute('role','listitem');li.innerHTML='<span class="al"></span><b class="av"></b>';li.firstChild.textContent=label;$('.ach-list',WIN.achv.el).appendChild(li);achX.push({el:li.lastChild,fn});renderAch();return renderAch},
+  icons:{carry:iconCarry,drop:iconDrop},food:{carry:foodCarry,drop:foodDrop},
   art:{art,svg,svgU,PAL,ICON,INK,blit,B4,B8},anim,wait,lerp,burstAt,ghost:{make:makeGhost,put:putGhost,drop:dropGhost},selIcon,restart,
   /* stop everything that could still write to storage (discover/desk/reset.js, just before it wipes) */
   quit(){emit('quit',{});osFx.clear();if(game){game.destroy();game=null}}};

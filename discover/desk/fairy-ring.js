@@ -1,4 +1,5 @@
-/* Plant six seeds or more in a rough circle and toadstools come up between them, one after the other. In the middle somebody rises, turns round once, and sinks */
+/* Toadstools stay for the visit: drag one to the mascot and he eats it (or drop it in the Trash). A new ring replaces the old one.
+   Plant six seeds or more in a rough circle and toadstools come up between them, one after the other. In the middle somebody rises, turns round once, and sinks */
 (() => {
   if (!window.FLORA) return;
   const { wait } = BITS, desk = OS.desk;
@@ -6,6 +7,39 @@
   const stool = { bud: ['...........', '...........', '...........', '...........', '...........', '....kkk....', '...kcCDk...', '..2232232..', '.112111211.'],
     up: ['...........', '....kkk....', '...kcCCk...', '..kcCcCDk..', '..kkkkkkk..', '....kBk....', '....kBk....', '..2232232..', '.112111211.'],
     full: ['...kkkkk...', '..kccCCCk..', '.kcCCCcCDk.', '.kCCcCCCDk.', '.kDCCCDDDk.', '..kkkkkkk..', '....kBbk...', '..2232232..', '.112111211.'] };
+  stool.pulled = [...stool.full.slice(0, 7), '....kkk....', '...........'];
+  const LINE = 'Mmm. Earthy.';
+  document.head.insertAdjacentHTML('beforeend', '<style>.bit.food{pointer-events:auto;cursor:grab;touch-action:none}.bit.food:active{cursor:grabbing}</style>');
+  const covers = cv => { const a = cv.getBoundingClientRect(); return [...document.querySelectorAll('#icons .icon')].some(i => { const b = i.getBoundingClientRect(); return b.width && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom; }); };
+  /* a grown toadstool can be picked up and carried: to the mascot, to the Trash, or just somewhere else */
+  function pickable(m) {
+    m.cv.classList.add('food');
+    m.cv.addEventListener('pointerdown', e => {
+      if (e.button || (m.f !== 'full') || OS.busy) return;
+      e.preventDefault(); e.stopPropagation();
+      try { m.cv.setPointerCapture(e.pointerId); } catch (err) { /* already up */ }
+      const sx = e.clientX, sy = e.clientY, ox = m.x, oy = m.y;
+      let moved = false;
+      m.held = true;
+      const mv = ev => {
+        if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+        moved = true;
+        m.set({ f: 'pulled', z: 8000, x: Math.min(Math.max(ox + ev.clientX - sx, 16), desk.clientWidth - 16), y: Math.min(Math.max(oy + ev.clientY - sy, 56), desk.clientHeight - 4) });
+        OS.food.carry(ev);
+      };
+      const up = ev => {
+        m.cv.removeEventListener('pointermove', mv); m.cv.removeEventListener('pointerup', up); m.cv.removeEventListener('pointercancel', up);
+        m.held = false;
+        if (!moved) return;
+        const took = ev.type === 'pointerup' && OS.food.drop(ev, m.cv, 'toadstool', LINE);
+        if (took) m.remove(); else {
+          OS.food.carry(null); m.set({ f: 'full', z: 2 });
+          if (covers(m.cv)) m.set({ x: ox, y: oy });   // left on an icon it would hide the icon or itself: it goes back where it was
+        }
+      };
+      m.cv.addEventListener('pointermove', mv); m.cv.addEventListener('pointerup', up); m.cv.addEventListener('pointercancel', up);
+    });
+  }
   const S = FLORA.sym;
   const cap = ['.....kkkk', '...kkLLLL', '..kLLwwLL', '.kLLLwwLL', '.kLLLLLLL', 'kLLLLLLww', 'kLwwLLLww', 'kMwwLLLLL', 'kMMMMMMMM', '.kkkkkkkk'];
   const stalk = ['...kBBBBB', '...kBBBBB', '...kBBBBB', '...kBBBBB', '...kBBBBB', '...kBBBBB', '...kbBBBB', '...kbbBBB', '....kbbbb', '.....kkkk'];
@@ -13,7 +47,7 @@
   const art = { front: { rows, eyes: [[4, 11], [9, 11]], eye: 's', mouth: [8, 16], mid }, side: { rows, eyes: [[7, 11], [10, 11]], eye: 's', mouth: [11, 16], mid }, back: { rows, eyes: [], mid } };
   const pal = { L: '#9FB7F0', M: '#6177BE', B: '#F1E9D2' };
 
-  let sown = [], busy = false;
+  let sown = [], busy = false, ringUp = [];
   OS.on('plant:add', ({ p }) => {
     const now = performance.now();
     sown = sown.filter(s => now - s.t < 90000).slice(-11);
@@ -37,10 +71,12 @@
     await wait(OS.reduce ? 100 : 900);
     FINDS.found('fairy-ring');
     const all = pts.map((p, i) => { const a = p.a + gaps[i] / 2; return { x: x + Math.cos(a) * rx, y: y + Math.sin(a) * ry, i }; }).filter(s => s.y > 40 && s.y < desk.clientHeight - 4 && s.x > 16 && s.x < desk.clientWidth - 16);
-    const up = [];
+    ringUp.forEach(m => { if (!m.held) m.remove(); });
+    const up = ringUp = [];
     for (const s of all) {
       const m = new BITS.Sprite(desk, stool, CAPS[s.i % 3], { f: OS.reduce ? 'full' : 'bud', k: 3, x: s.x, y: s.y + 4, z: 1 });
       up.push(m);
+      pickable(m);
       if (!OS.reduce) { m.steps([[{ f: 'bud' }, 90], [{ f: 'up' }, 90], [{ f: 'full' }, 0]]); await wait(170); }
     }
     if (!BITS.alone()) {
@@ -59,8 +95,5 @@
       }
       a.remove(); earth.remove();
     }
-    // the ring stands for a while
-    await wait(9000);
-    for (const m of up) { if (!OS.reduce) { m.steps([[{ f: 'up' }, 90], [{ f: 'bud' }, 90]]).then(() => m.remove()); await wait(110); } else m.remove(); }
   }
 })();
